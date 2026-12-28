@@ -9,11 +9,13 @@ A small pixel raccoon that lives on the Windows desktop. It walks along the tops
 I have never written assembly, and learning it is half the point.
 
 1. Do one milestone at a time. Stop after each one, show me how to see it working, and wait for my go-ahead.
-2. After each milestone, add a short section to `NOTES.md`: what is new, which registers and instructions matter, and one bug you hit or avoided. Use small examples.
+2. Document as we go. After each milestone, add a short section to `NOTES.md`: what is new, which registers and instructions matter, and one bug you hit or avoided. Use small examples. Keep one page per source file in `docs/`, keep the README fun and true, and refresh the Graphify map.
 3. Leave me one small exercise per milestone, marked `; YOUR TURN` in the code. The build must work without it. Review my attempt when I ask.
 4. Comment why, not what. Every procedure starts with a header listing its inputs, output, and the registers it changes.
-5. Commit after each milestone. Do not push, create a repository, or publish a release unless I ask.
+5. Commit in small steps and push to `main` on GitHub. The repository is private. Do not make it public or publish a release unless I ask.
 6. If something in this plan turns out to be wrong, tell me and propose a fix. Do not work around it silently.
+7. No emojis anywhere: code, docs, commits or chat.
+8. Never put my PC at risk. New code runs on a throwaway virtual machine first (see Safety). Do not run the program on my PC unless I say so for that milestone.
 
 ## Rules
 
@@ -23,16 +25,26 @@ I have never written assembly, and learning it is half the point.
 - **Size target:** under 20 KB for the release `.exe`. Print the size on every build. This is a goal, not a measured fact, so report the real number.
 - **CPU target:** under 1% while walking, near 0% while asleep.
 - **Never run as administrator.**
+- **Only listed Windows functions.** `src/allowed-imports.txt` names every function the program may use. The build fails and deletes the `.exe` if it finds another. Never list `LoadLibrary` or `GetProcAddress`, and never use the raw `syscall` instruction, because both get around the list.
 - **Privacy:** no network, no keyboard or mouse hooks, no reading of window titles or contents. The program needs only window positions, cursor position and idle time.
 - **No packers** such as UPX or Crinkler. Small unsigned assembly programs already risk antivirus false positives, and packing makes that worse. Never tell users to turn off antivirus.
 - **Original art only.** Do not copy sprites or characters from other games or desktop pets.
 - Everything must be free, with no card needed.
 
+## Safety
+
+- The pet is an ordinary program with no administrator rights. It changes nothing on the PC until milestone 7, where "start with Windows" adds one entry for the current user, off by default.
+- Every push builds and runs the program on a new Windows virtual machine that GitHub deletes afterwards (`.github/workflows/sandbox.yml`). It also saves a screenshot of that machine's desktop.
+- `build.ps1` never starts the program unless given `-Run`. `tools/smoke.ps1` refuses to run outside GitHub unless given `-OnThisPc`.
+- Windows Sandbox is not available on Windows Home. For hands-on testing away from the real desktop, use a Windows virtual machine in VirtualBox.
+- Before milestone 1 runs on a real desktop, it needs an emergency exit that works even if the tray icon does not.
+
 ## Tools
 
-- Visual Studio Build Tools with the C++ x64 tools and a Windows SDK. This provides `ml64.exe`, `link.exe` and `rc.exe`.
-- WinDbg for debugging.
-- Git and PowerShell.
+- Visual Studio Build Tools with the C++ x64 tools and a Windows SDK. This provides `ml64.exe`, `link.exe` and `rc.exe`. Already installed.
+- `cdb.exe` for debugging. It is the command-line version of WinDbg, so it can be scripted. Not installed. Wait until the first crash that needs it.
+- Git and PowerShell. Already installed.
+- Graphify, for a map of the docs and scripts. It cannot read `.asm` files, so the pages in `docs/` stand in for the assembly code.
 
 Check what is already installed before installing anything. Tell me the download size and ask first.
 
@@ -40,7 +52,7 @@ Check what is already installed before installing anything. Tell me the download
 
 ```
 raxcoon/
-  build.ps1            build.ps1 [-Release] [-Run] [-Test]
+  build.ps1            build.ps1 [-Release] [-Run], and -Test once there are tests
   src/
     main.asm           entry point, message loop, shutdown
     window.asm         layered window and drawing
@@ -53,11 +65,18 @@ raxcoon/
     win64.inc          constants, structures, macros
     raxcoon.rc         version info, icon, manifest
     raxcoon.manifest   PerMonitorV2 DPI awareness, asInvoker
+    allowed-imports.txt  the only Windows functions the program may use
   sprites/*.txt        text-grid pixel art
   tools/sprites.ps1    turns sprites/*.txt into src/sprites.inc
-  NOTES.md
+  tools/smoke.ps1      starts the program in a virtual machine and checks it
+  docs/                one page per source file
+  graphify-out/        generated map of the project
+  .github/workflows/   builds and runs on a throwaway virtual machine
+  NOTES.md             what each milestone taught
   README.md
 ```
+
+Build output goes to `%LOCALAPPDATA%\raxcoon\build`, because OneDrive can lock files in this folder during a build.
 
 ## Technical decisions
 
@@ -78,11 +97,11 @@ This is the most common source of crashes. Follow it everywhere.
 - Borderless popup with `WS_EX_LAYERED`, `WS_EX_TOPMOST`, `WS_EX_TOOLWINDOW` and `WS_EX_NOACTIVATE`.
 - Draw into a 32-bit top-down DIB with premultiplied alpha, then call `UpdateLayeredWindow`.
 - Fully transparent pixels should let clicks through to the window beneath. Verify this in milestone 1.
-- The pet must never take keyboard focus.
+- The pet must never take keyboard focus. One exception, required by Windows: a tray menu only closes properly if its owner is the foreground window. Use a separate hidden window as the owner, and only while the menu is open.
 
 ### Timing
 
-- Wait with `MsgWaitForMultipleObjectsEx`. Never spin.
+- Wait with `MsgWaitForMultipleObjectsEx` on a high-resolution waitable timer (`CREATE_WAITABLE_TIMER_HIGH_RESOLUTION`). Never spin. Its plain timeout is too coarse: asking for 16 ms took 27.7 ms on average on the development PC, about 36 steps per second. With the timer it took 17.1 ms.
 - Measure time with `QueryPerformanceCounter`.
 - Run physics at a fixed 60 steps per second. Cap catch-up steps so waking from sleep does not cause a jump.
 - Redraw only when the frame or position changes. Slow the loop down while asleep.
@@ -90,6 +109,7 @@ This is the most common source of crashes. Follow it everywhere.
 ### Finding surfaces
 
 - Call `EnumWindows` about 10 times per second. It lists top-level windows from front to back.
+- Check the one window under the pet's feet on every physics step. At 10 times per second the pet would trail up to 100 ms behind a dragged window.
 - Skip windows that are hidden, minimised, cloaked (`DWMWA_CLOAKED`), tool windows, tiny, or our own.
 - Get visible bounds from `DWMWA_EXTENDED_FRAME_BOUNDS`. `GetWindowRect` includes invisible borders and makes the pet float.
 - Each window's top edge is a platform. Cut away the parts hidden by windows in front of it.
@@ -109,8 +129,8 @@ One state at a time: `FALL`, `LAND`, `IDLE`, `WALK`, `SIT`, `CHASE`, `SLEEP`, `D
 
 ### Sprites
 
-- 32x32 pixels, 16 colours, stored at 4 bits per pixel.
-- Scale by whole numbers only, chosen from the monitor's DPI.
+- 32x32 pixels, 16 colours, stored at 4 bits per pixel. That is 512 bytes per frame, so 30 frames would use 15 KB of the 20 KB target. Compress frames with simple run-length encoding.
+- Scale by whole numbers only, chosen from the monitor's DPI. Start at 2x, because 32 pixels is tiny on a 1080p screen.
 - Draw facing right and mirror in code for left.
 - Text files use one character per pixel, so the art is easy to edit and review.
 
@@ -124,7 +144,11 @@ Done when: `build.ps1 -Run` shows it, the program exits with code 0, and the siz
 
 ### 1. A square on the desktop
 
-A 64x64 coloured square with transparent corners. Tray icon with Quit. Only one copy can run.
+Three steps, each shown and approved on its own, because this is a big jump from a message box.
+
+- **1a.** An ordinary window with a message loop.
+- **1b.** A 64x64 coloured square with transparent corners, and the emergency exit.
+- **1c.** Tray icon with Quit. Only one copy can run.
 
 Done when: clicks pass through the transparent corners, typing in Notepad is never interrupted, and Quit leaves no process or tray icon behind.
 
@@ -134,9 +158,11 @@ The square falls and lands on the taskbar.
 
 Done when: it falls at the same speed on 60 Hz and faster screens, and rests without jitter.
 
+Then draw one still raccoon and use it in place of the square, so milestone 3 is judged on a raccoon.
+
 ### 3. Land on windows
 
-The square lands on Notepad's top edge, rides along when Notepad is dragged, and falls when Notepad closes or is minimised.
+The raccoon lands on Notepad's top edge, rides along when Notepad is dragged, and falls when Notepad closes or is minimised.
 
 Done when: it sits exactly on the visible edge, and never stands on an edge hidden behind another window.
 
@@ -144,7 +170,7 @@ Done when: it sits exactly on the visible edge, and never stands on an edge hidd
 
 ### 4. Become a raccoon
 
-Sprites for idle, walk, fall, land, sit and sleep. Show me the art as an enlarged image before wiring it in.
+Moving sprites for idle, walk, fall, land, sit and sleep. Show me the art as an enlarged image before wiring it in.
 
 Done when: feet touch the surface in every frame, and both directions look right.
 
@@ -168,7 +194,7 @@ Done when: handle and memory counts stay flat over a one-hour run.
 
 ### 8. Ready for GitHub
 
-README with a GIF at the top, the real `.exe` size, build steps, and an honest note about antivirus warnings on unsigned programs. MIT licence. GitHub Actions workflow that builds and tests on Windows.
+README with a GIF at the top, the real `.exe` size, build steps, and an honest note about antivirus warnings on unsigned programs. MIT licence. The GitHub Actions workflow already exists; add the self-tests to it.
 
 Done when: a clean clone builds with one command.
 
@@ -190,6 +216,7 @@ You cannot see my screen, so make the program check itself.
 
 Desktop pets are an old idea. The eSheep remake, for example, already falls to the taskbar and detects windows. Do not claim to be the first. What stands out here is pure assembly, tiny size, readable code and personality.
 
-## Start
+## Status
 
-Read this whole file. List anything you think is wrong or risky. Then check my installed tools and begin milestone 0.
+- [x] 0. Toolchain
+- [ ] 1a. Window and message loop
