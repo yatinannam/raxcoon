@@ -1,28 +1,28 @@
 # win64.inc
 
-Source: [src/win64.inc](../src/win64.inc). Used by [main.asm](main.md).
+Source: [src/win64.inc](../src/win64.inc). Used by [main.asm](main.md) and [window.asm](window.md).
 
-Constants, the list of Windows functions the linker should find, and two macros. A macro is a template: the assembler replaces it with real instructions before building.
+Constants, structures, the list of Windows functions the linker should find, and two macros. A macro is a template: the assembler replaces it with real instructions before building.
 
 ## WINCALL
 
 Calls a Windows function.
 
 ```asm
-WINCALL MessageBoxA, 0, ADDR greetingText, ADDR greetingTitle, MB_OK
+WINCALL GetMessageA, ADDR nextMessage, 0, 0, 0
 ```
 
 becomes
 
 ```asm
-xor     rcx, rcx              ; argument 1: no owner window
-lea     rdx, greetingText     ; argument 2: address of the text
-lea     r8, greetingTitle     ; argument 3: address of the title
-mov     r9, MB_OK             ; argument 4: which buttons
-call    MessageBoxA
+lea     rcx, nextMessage      ; argument 1: where to put the message
+xor     rdx, rdx              ; argument 2: any window
+xor     r8, r8                ; arguments 3 and 4: any kind of message
+xor     r9, r9
+call    GetMessageA
 ```
 
-(`MB_OK` is a named 0, so this one uses `mov`. Only a literal `0` becomes `xor`.)
+With no arguments, as in `WINCALL DefWindowProcA`, it leaves the registers alone. That is handy for passing on exactly what we were given.
 
 In debug builds it also checks that `rsp` is a multiple of 16 just before the call, and stops the program if not.
 
@@ -36,6 +36,12 @@ In debug builds it also checks that `rsp` is a multiple of 16 just before the ca
 ## LOADARG
 
 A helper for `WINCALL`. It picks `lea`, `xor` or `mov` for one argument.
+
+## Structures
+
+`WNDCLASSEX` and `MSG` are blocks of memory whose layout Windows defines. Every field has to sit at exactly the right distance from the start. Get one wrong and Windows reads the wrong bytes without complaining.
+
+`SIZEOF WNDCLASSEX` must be 80 and `SIZEOF MSG` must be 48.
 
 ## Adding a Windows function
 

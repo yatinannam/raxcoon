@@ -1,8 +1,8 @@
-# Raxcoon: a desktop raccoon in pure x64 assembly
+# Raxcoon: a desktop game in pure x64 assembly
 
 RAX (the x64 register) + raccoon.
 
-A small pixel raccoon that lives on the Windows desktop. It walks along the tops of open windows, falls when a window closes, chases the cursor, and sleeps when the user is idle. One small `.exe`, written in x64 assembly, using only DLLs that ship with Windows.
+A small pixel raccoon that lives on the Windows desktop. In the game, Trash Night, the open windows are the level: the raccoon walks by itself, and the player drags windows around to build its path to the snacks. Between rounds it is a desktop pet that chases the cursor and sleeps when the user is idle. One small `.exe`, written in x64 assembly, using only DLLs that ship with Windows.
 
 ## How to work with me
 
@@ -17,8 +17,25 @@ I have never written assembly, and learning it is half the point.
 7. No emojis anywhere: code, docs, commits or chat.
 8. Never put my PC at risk. New code runs on a throwaway virtual machine first (see Safety). Do not run the program on my PC unless I say so for that milestone.
 
+## The game: Trash Night
+
+A round lasts 60 seconds and starts from "Play" in the tray menu.
+
+- Snacks appear at different heights on the desktop.
+- The raccoon walks along window tops, turns at walls and falls off edges.
+- The player drags a window to make a bridge, catch a fall, or lift the raccoon like an elevator.
+- The raccoon scores by carrying snacks back to its bin on the taskbar. A long fall makes it drop one.
+- If few windows are open, the game adds cardboard boxes of its own to drag.
+
+Decisions, and why:
+
+- **The player moves windows and never steers the raccoon.** Steering would need the keyboard, and so would take focus from other apps.
+- **It stays a pet between rounds.**
+- **The best score is forgotten on quit.** Remembering it would mean writing to the PC. Revisit once the game is fun.
+
 ## Rules
 
+- **The game never moves, resizes or closes the player's windows.** Only the player does. The game reads where they are, and nothing else about them.
 - **Windows only.** Windows 10 and 11, x64. No WSL, no Linux tools.
 - **Assembly only** for the program. PowerShell is allowed for build, sprite conversion and test scripts.
 - **No C runtime and no third-party libraries.** Link with `/NODEFAULTLIB`.
@@ -33,7 +50,7 @@ I have never written assembly, and learning it is half the point.
 
 ## Safety
 
-- The pet is an ordinary program with no administrator rights. It changes nothing on the PC until milestone 7, where "start with Windows" adds one entry for the current user, off by default.
+- The pet is an ordinary program with no administrator rights. It changes nothing on the PC until milestone 8, where "start with Windows" adds one entry for the current user, off by default.
 - Every push builds and runs the program on a new Windows virtual machine that GitHub deletes afterwards (`.github/workflows/sandbox.yml`). It also saves a screenshot of that machine's desktop.
 - `build.ps1` never starts the program unless given `-Run`. `tools/smoke.ps1` refuses to run outside GitHub unless given `-OnThisPc`.
 - Windows Sandbox is not available on Windows Home. For hands-on testing away from the real desktop, use a Windows virtual machine in VirtualBox.
@@ -61,6 +78,7 @@ raxcoon/
     brain.asm          state machine
     sprites.asm        frame lookup, scaling, flipping
     tray.asm           tray icon and menu
+    game.asm           rounds, snacks, boxes, bin, timer and score
     selftest.asm       tests, debug build only
     win64.inc          constants, structures, macros
     raxcoon.rc         version info, icon, manifest
@@ -147,7 +165,7 @@ Done when: `build.ps1 -Run` shows it, the program exits with code 0, and the siz
 Three steps, each shown and approved on its own, because this is a big jump from a message box.
 
 - **1a.** An ordinary window with a message loop.
-- **1b.** A 64x64 coloured square with transparent corners, and the emergency exit.
+- **1b.** A 64x64 coloured square with transparent corners, and the emergency exit. Add the manifest here, so Windows does not blur the pixels on scaled screens.
 - **1c.** Tray icon with Quit. Only one copy can run.
 
 Done when: clicks pass through the transparent corners, typing in Notepad is never interrupted, and Quit leaves no process or tray icon behind.
@@ -158,7 +176,7 @@ The square falls and lands on the taskbar.
 
 Done when: it falls at the same speed on 60 Hz and faster screens, and rests without jitter.
 
-Then draw one still raccoon and use it in place of the square, so milestone 3 is judged on a raccoon.
+Then draw one still raccoon and use it in place of the square, so the game is judged on a raccoon.
 
 ### 3. Land on windows
 
@@ -166,33 +184,42 @@ The raccoon lands on Notepad's top edge, rides along when Notepad is dragged, an
 
 Done when: it sits exactly on the visible edge, and never stands on an edge hidden behind another window.
 
+Then add one cardboard box: a small window of our own that the player can drag and the raccoon can stand on.
+
+### 4. A rough round
+
+The raccoon walks by itself. One snack, the bin, the box and a 60 second timer. Placeholder art.
+
+Done when: a round can be started, won and lost.
+
 **Decision point.** This is the core of the project. Ask me whether it is fun before going further.
 
-### 4. Become a raccoon
+### 5. Become a raccoon
 
 Moving sprites for idle, walk, fall, land, sit and sleep. Show me the art as an enlarged image before wiring it in.
 
 Done when: feet touch the surface in every frame, and both directions look right.
 
-### 5. Personality
+### 6. The full game, then personality
 
-Random walks, sitting on window corners, chasing a nearby cursor, and sleeping after two minutes without input. Wakes with a stretch when the user returns.
+- **6a.** Several snacks, score, snacks dropped after a long fall, and more boxes when few windows are open.
+- **6b.** Between rounds: random walks, sitting on window corners, chasing a nearby cursor, and sleeping after two minutes without input. Wakes with a stretch when the user returns.
 
 Done when: all states can be reached, and it is never stuck in one for an hour-long run except sleep.
 
-### 6. Pick up and throw
+### 7. Pick up and throw
 
-Drag the raccoon with the mouse. Let go to throw it. It bounces once, then lands dizzy.
+Drag the raccoon with the mouse. Let go to throw it. During a round this works once. It bounces once, then lands dizzy.
 
 Done when: it cannot be lost off-screen.
 
-### 7. Behave well
+### 8. Behave well
 
 Several monitors, mixed DPI, taskbar on any side, monitor unplugged while running. Hide during full-screen apps and presentations. Tray options: pause, size, and start with Windows (off by default, current user only).
 
 Done when: handle and memory counts stay flat over a one-hour run.
 
-### 8. Ready for GitHub
+### 9. Ready for release
 
 README with a GIF at the top, the real `.exe` size, build steps, and an honest note about antivirus warnings on unsigned programs. MIT licence. The GitHub Actions workflow already exists; add the self-tests to it.
 
@@ -209,14 +236,15 @@ You cannot see my screen, so make the program check itself.
 - `raxcoon.exe --selftest` in debug builds runs without a window and returns a non-zero exit code on failure.
 - Test at least: landing at high speed, edges hidden by other windows, a window closing underfoot, a moving window, overflowing the platform table, negative monitor coordinates, and mirrored sprites.
 - Debug builds log state changes with `OutputDebugStringA`.
-- After milestones 1 to 7, give me a manual checklist of at most five steps.
+- After milestones 1 to 8, give me a manual checklist of at most five steps.
 - If it crashes, use WinDbg to find the faulting instruction. Do not guess and patch.
 
 ## Prior art
 
-Desktop pets are an old idea. The eSheep remake, for example, already falls to the taskbar and detects windows. Do not claim to be the first. What stands out here is pure assembly, tiny size, readable code and personality.
+Desktop pets are an old idea. The eSheep remake, for example, already falls to the taskbar and detects windows. Do not claim to be the first. What stands out here is playing on your own windows, pure assembly, tiny size and readable code.
 
 ## Status
 
 - [x] 0. Toolchain
-- [ ] 1a. Window and message loop
+- [x] 1a. Window and message loop
+- [ ] 1b. Transparent square and emergency exit

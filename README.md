@@ -8,37 +8,46 @@
     '-.___.-'
 ```
 
-A small raccoon who intends to live on your Windows desktop, written entirely in x64 assembly.
+A tiny desktop game where your open windows are the level, and a raccoon would like your snacks.
 
-The name is `RAX`, a register inside your processor, plus raccoon. The raccoon thinks it was named first.
+It is written entirely in x64 assembly. The name is `RAX`, a register inside your processor, plus raccoon. The raccoon thinks it was named first.
 
-## What it does today
+## The game: Trash Night
 
-It shows a message box announcing that it has moved in.
+*This is the plan. See [what works today](#what-works-today) before you get your hopes up.*
 
-That is all. It is still unpacking. But the whole program is 3,072 bytes, which is shorter than most emails about scheduling a meeting.
+You have 60 seconds until the sun comes up. Snacks are scattered across your desktop. The raccoon wants all of them, and has no sense of danger whatsoever.
 
-## What it plans to do
+You cannot steer it. Nobody can steer a raccoon. What you can do is move the world around it:
 
-- Walk along the tops of your open windows as if it pays rent
-- Fall off when you close the one it is standing on, and take it personally
-- Chase your cursor
-- Get picked up, thrown, and land dizzy
-- Fall asleep when you leave, and stretch when you come back
+- Drag a window under its feet to **make a bridge**
+- Slide one below it to **catch a fall**
+- Lift the one it is standing on, and you have built **an elevator**
 
-The target is under 20 KB, with no libraries beyond what ships with Windows.
+Get the snacks to the bin on the taskbar and they count. Drop the raccoon from too high and it lets go of one, and looks at you.
+
+No windows open? It brings its own cardboard boxes.
+
+Between rounds it lives on your desktop, chases your cursor, and naps when you leave.
+
+## What works today
+
+A window opens. It is empty. You can move it, admire it, and close it.
+
+The raccoon is not in it yet. But the whole program is 3,072 bytes, which is shorter than most emails about scheduling a meeting. The target for the finished game is under 20 KB, with no libraries beyond what ships with Windows.
 
 ## House rules
 
 A raccoon in your house should have rules. These ones are for the raccoon.
 
+- **It never moves, resizes or closes your windows.** Only you do.
 - **It does not go online.** It has no network code.
 - **It does not read your screen.** It will know where your windows are, never what they say.
 - **It does not watch your typing.** No keyboard or mouse hooks.
 - **It never asks to be administrator.** Never give a raccoon the master key.
-- **It keeps to the list.** Every Windows function it may use is named in [allowed-imports.txt](src/allowed-imports.txt). If the finished program uses any other, the build deletes it. Today the list has two entries: one to say hello and one to leave.
+- **It keeps to the list.** Every Windows function it may use is named in [allowed-imports.txt](src/allowed-imports.txt), with a reason. If the finished program uses any other, the build deletes it.
 
-Each new version also spends its first night in a [throwaway virtual machine](docs/build.md), not on anyone's real desktop.
+New versions also spend their first night in a [throwaway virtual machine](docs/build.md), not on anyone's real desktop.
 
 ## Build it
 
@@ -46,7 +55,7 @@ You need Windows 10 or 11 and the free Visual Studio Build Tools with "Desktop d
 
 ```powershell
 .\build.ps1             # build it, start nothing
-.\build.ps1 -Release    # the small one
+.\build.ps1 -Release    # without the debug checks
 .\build.ps1 -Run        # build it and let it in
 ```
 
@@ -62,7 +71,8 @@ Tiny unsigned programs written in assembly are unusual, and antivirus software i
 
 - [PLAN.md](PLAN.md): where this is going, one milestone at a time
 - [NOTES.md](NOTES.md): what each milestone taught, for people new to assembly
-- [docs/main.md](docs/main.md): the program, explained
+- [docs/main.md](docs/main.md): how the program starts, and the loop it lives in
+- [docs/window.md](docs/window.md): opening a window and answering its messages
 - [docs/win64.md](docs/win64.md): the macro that makes calling Windows bearable
 - [docs/build.md](docs/build.md): how it is built, checked and sandboxed
 - [graphify-out/GRAPH_REPORT.md](graphify-out/GRAPH_REPORT.md): a generated map of the docs and scripts
@@ -70,12 +80,14 @@ Tiny unsigned programs written in assembly are unusual, and antivirus software i
 ## Progress
 
 - [x] Move in
-- [ ] Find the floor
+- [x] Open a window
+- [ ] Become see-through, except for the raccoon
 - [ ] Discover gravity
 - [ ] Stand on a window
+- [ ] Steal one snack
 - [ ] Look like a raccoon
-- [ ] Develop a personality
+- [ ] Steal many snacks
 - [ ] Be thrown, forgive you
 - [ ] Learn manners
 
-Desktop pets are an old and noble tradition, and this is not the first. It may be one of the few where you can read every instruction the pet is made of.
+Desktop pets are an old and noble tradition, and this is not the first. It may be one of the few that makes you rearrange your spreadsheets to feed it.

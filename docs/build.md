@@ -27,6 +27,8 @@ It protects against mistakes. It would not stop code written to hide, which is w
 Every push to `main` starts a new Windows virtual machine at GitHub, builds both versions there, runs them, and checks that each one:
 
 - shows a window titled Raxcoon
+- stays open for 3 seconds and keeps responding
+- uses less than 100 ms of processor time in those 3 seconds
 - closes when asked
 - leaves no process behind
 - exits with code 0

@@ -4,7 +4,7 @@ What each milestone taught. Written for someone who has never read assembly.
 
 ## Milestone 0: a message box
 
-Code: [src/main.asm](src/main.asm). Walkthrough: [docs/main.md](docs/main.md).
+This code has since been replaced. To bring it back, run `git switch -c hello e397d6a`. To return, run `git switch main`.
 
 ### What is new
 
@@ -58,4 +58,42 @@ Debug builds check this before every call and stop on the spot. We tested the ch
 
 ### Your turn
 
-Look for `YOUR TURN` in `src/main.asm`. Make the raccoon ask a question, and react when the answer is No.
+Bring the old code back as shown above, then look for `YOUR TURN` in `src/main.asm`. Make the raccoon ask a question, and react when the answer is No.
+
+## Milestone 1a: a window that stays
+
+Code: [src/main.asm](src/main.asm) and [src/window.asm](src/window.asm). Walkthroughs: [docs/main.md](docs/main.md) and [docs/window.md](docs/window.md).
+
+### What is new
+
+**The message loop.** A message box does its job and leaves. A window has to stay and react. Windows sends your program messages such as "you were clicked" and "you are closing". Your program waits for one, deals with it, and waits again, until it is told to quit.
+
+**A callback.** Until now we called Windows. `windowProc` is the other way round: we give Windows its address, and Windows calls it. The arguments arrive in the same four registers we use when calling: `rcx`, `rdx`, `r8`, `r9`.
+
+**New instructions:**
+
+| Instruction | Meaning |
+|---|---|
+| `cmp edx, 2` | Compare `edx` with 2, and remember the result |
+| `je label` | Jump if the two were equal |
+| `js label` | Jump if the last result was negative |
+| `jmp label` | Always jump |
+| `movzx eax, ax` | Keep the lowest 2 bytes of `eax` and clear the rest |
+| `add rsp, 68h` | Give back the stack space reserved at the start |
+| `ret` | Return to whoever called us |
+
+`start` never returned, so it never needed the last two. Every procedure that returns must put `rsp` back exactly where it found it. `ret` reads the return address from there.
+
+### Why 68h this time?
+
+`CreateWindowExA` takes 12 arguments. Four fit in registers and the other eight go on the stack, 8 bytes each.
+
+32 bytes of shadow space + 64 for those eight = 96. Add 8 for alignment and you get 104, which is `68h`.
+
+### The bug we avoided
+
+`GetMessageA` looks like it answers yes or no: a message, or time to quit. It has a third answer, -1, for an error. Code that only checks for zero treats the error as a message, fails again, and spins at full speed forever. That is what `js failed` is for.
+
+### Your turn
+
+Look for `YOUR TURN` in `src/window.asm`. Make the raccoon complain when you click inside the window. You will meet the permission list on the way.
