@@ -1,57 +1,53 @@
 ; ============================================================================
-; main.asm - where Raxcoon starts
-;
-; Milestone 0: prove the tools work by showing one message box.
+; main.asm - where Raxcoon starts, and the loop it spends its life in
 ; ============================================================================
 
 INCLUDE win64.inc
 
-; .const is read-only memory. Writing to it by accident crashes at once, which
-; beats silently changing a string.
-.const
+EXTERN createMainWindow:PROC            ; in window.asm
 
-; Windows expects text to end with a zero byte. Forget it and the message box
-; keeps printing whatever happens to sit next in memory.
-greetingTitle   DB "Raxcoon", 0
-greetingText    DB "A raccoon has moved in.", 13, 10
-                DB "It is still unpacking.", 0
+; .data? is memory that starts out as zeros. It takes no room in the .exe.
+.data?
+
+nextMessage     MSG <>
 
 .code
 
 ; ----------------------------------------------------------------------------
 ; start - the first instruction Windows runs in our program
 ;
-; There is no main() and no C runtime, so nothing has run before this.
-;
 ; Inputs:  none
-; Output:  never returns. The process exit code is 0 if the box was shown,
-;          1 if Windows could not show it.
+; Output:  never returns. The process exit code is 0 after a normal close,
+;          1 if the window could not be opened or the message loop broke.
 ; Changes: everything, which is fine because nobody is waiting for us
 ; ----------------------------------------------------------------------------
 start PROC FRAME
-    ; On entry rsp is 8 past a multiple of 16, because the call that got us
-    ; here pushed an 8-byte return address. 28h (40) is 32 bytes of shadow
-    ; space plus the 8 that brings rsp back to a multiple of 16.
+    ; 20h of shadow space, plus 8 to bring rsp back to a multiple of 16.
     sub     rsp, 28h
-    .allocstack 28h                 ; tells Windows how to undo the line above
+    .allocstack 28h
     .endprolog
 
-    ; The first argument is the owner window. We have none yet, so 0.
-    WINCALL MessageBoxA, 0, ADDR greetingText, ADDR greetingTitle, MB_OK or MB_ICONINFORMATION
-
-    ; MessageBoxA returns the button that was pressed, or 0 if it failed.
-    test    eax, eax
+    call    createMainWindow
+    test    rax, rax
     jz      failed
 
-    ; YOUR TURN
-    ; Give the raccoon an opinion.
-    ;   1. Change MB_OK above to MB_YESNO, and make the text a question.
-    ;   2. Right here, eax holds IDYES or IDNO. Compare it with IDNO, and if
-    ;      it matches, show a second message box with a disappointed reply.
-    ; You need: cmp, jne, a label, and two new strings in .const.
-    ; Hint: "jne somewhere" jumps when the two things compared were different.
+messageLoop:
+    ; GetMessageA sleeps until there is a message, so an idle raccoon costs
+    ; nothing. The three zeros mean: any window, any kind of message.
+    WINCALL GetMessageA, ADDR nextMessage, 0, 0, 0
 
-    WINCALL ExitProcess, 0
+    ; It has three kinds of answer, not two. Treating -1 as "there is a
+    ; message" would loop forever on an error, at full speed.
+    test    eax, eax
+    jz      quit                        ; 0: time to quit
+    js      failed                      ; negative: something went wrong
+
+    WINCALL DispatchMessageA, ADDR nextMessage
+    jmp     messageLoop
+
+quit:
+    ; The number given to PostQuitMessage arrives here in wParam.
+    WINCALL ExitProcess, nextMessage.wParam
 
 failed:
     WINCALL ExitProcess, 1

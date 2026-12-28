@@ -2,18 +2,63 @@
 ; win64.inc - constants and macros shared by every source file
 ; ============================================================================
 
-; ---- MessageBox ------------------------------------------------------------
-MB_OK               EQU 0
-MB_YESNO            EQU 4
-MB_ICONINFORMATION  EQU 40h
-IDYES               EQU 6
-IDNO                EQU 7
+; ---- Messages Windows sends us ---------------------------------------------
+WM_DESTROY          EQU 2               ; our window is gone
+WM_LBUTTONDOWN      EQU 201h            ; left mouse button pressed inside it
+
+; ---- Creating a window -----------------------------------------------------
+WS_OVERLAPPEDWINDOW EQU 0CF0000h        ; title bar, border and the usual buttons
+WS_VISIBLE          EQU 10000000h       ; show it straight away
+CW_USEDEFAULT       EQU -80000000h      ; let Windows pick the position
+IDC_ARROW           EQU 32512           ; the normal mouse pointer
+COLOR_WINDOW        EQU 5               ; the standard window background
+
+; ---- Structures ------------------------------------------------------------
+; A structure is a block of memory with a name for each part. Windows defines
+; these layouts, so every size and gap must match exactly. An 8-byte field has
+; to start at a multiple of 8, which is why MSG has an unused gap.
+
+; Describes a kind of window, before any window of that kind exists.
+WNDCLASSEX STRUCT
+    cbSize          DWORD ?             ; size of this structure
+    style           DWORD ?
+    lpfnWndProc     QWORD ?             ; address of the procedure that answers messages
+    cbClsExtra      DWORD ?
+    cbWndExtra      DWORD ?
+    hInstance       QWORD ?             ; which program owns it
+    hIcon           QWORD ?
+    hCursor         QWORD ?
+    hbrBackground   QWORD ?
+    lpszMenuName    QWORD ?
+    lpszClassName   QWORD ?             ; address of its name
+    hIconSm         QWORD ?
+WNDCLASSEX ENDS
+
+; One message.
+MSG STRUCT
+    hwnd            QWORD ?             ; the window it is for
+    message         DWORD ?             ; which message, such as WM_DESTROY
+                    DWORD ?             ; gap
+    wParam          QWORD ?             ; details, different for each message
+    lParam          QWORD ?             ; more details
+    time            DWORD ?
+    pointX          DWORD ?             ; where the mouse was
+    pointY          DWORD ?
+    lPrivate        DWORD ?
+MSG ENDS
 
 ; ---- Windows functions -----------------------------------------------------
 ; EXTERN tells the assembler "this exists, the linker will find it".
 ; The linker finds it in kernel32.lib or user32.lib.
+EXTERN CreateWindowExA:PROC
+EXTERN DefWindowProcA:PROC
+EXTERN DispatchMessageA:PROC
 EXTERN ExitProcess:PROC
-EXTERN MessageBoxA:PROC
+EXTERN GetMessageA:PROC
+EXTERN GetModuleHandleA:PROC
+EXTERN LoadCursorA:PROC
+EXTERN PostQuitMessage:PROC
+EXTERN RegisterClassExA:PROC
 
 
 ; ----------------------------------------------------------------------------
@@ -27,7 +72,9 @@ EXTERN MessageBoxA:PROC
 ;   Write "ADDR name" to pass the address of something, not its value.
 ;
 ; Example:
-;   WINCALL MessageBoxA, 0, ADDR text, ADDR title, MB_OK
+;   WINCALL GetMessageA, ADDR nextMessage, 0, 0, 0
+;
+; With no arguments listed, the registers are passed on exactly as they are.
 ;
 ; The macro never moves rsp. The procedure using it must reserve the space
 ; once, at its start: 32 bytes of shadow space, plus 8 for each argument past
@@ -48,6 +95,7 @@ WINCALL MACRO function:REQ, args:VARARG
     LOCAL stackOk, argIndex
 
     argIndex = 0
+    IFNB <args>
     FOR arg, <args>
         argIndex = argIndex + 1
         IF argIndex EQ 1
@@ -62,6 +110,7 @@ WINCALL MACRO function:REQ, args:VARARG
             mov     qword ptr [rsp + (argIndex - 1) * 8], arg
         ENDIF
     ENDM
+    ENDIF
 
     ; A misaligned stack often crashes much later, deep inside Windows, where
     ; the cause is hard to see. Debug builds stop right here instead.

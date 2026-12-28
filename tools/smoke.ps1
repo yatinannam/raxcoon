@@ -32,8 +32,18 @@ try {
         throw "Unexpected window title: '$($process.MainWindowTitle)'"
     }
 
+    # A good pet sits still when nothing happens. It must stay open, keep
+    # answering Windows, and use next to no processor time.
+    $before = $process.TotalProcessorTime
+    Start-Sleep -Seconds 3
+    $process.Refresh()
+    if ($process.HasExited) { throw "Closed by itself with code $($process.ExitCode)." }
+    if (-not $process.Responding) { throw 'The window stopped responding.' }
+    $busy = ($process.TotalProcessorTime - $before).TotalMilliseconds
+    Write-Host "Idle    used $busy ms of processor time in 3 seconds"
+    if ($busy -gt 100) { throw 'Too busy for a window with nothing to do.' }
+
     if ($Screenshot) {
-        Start-Sleep -Milliseconds 500
         Add-Type -AssemblyName System.Drawing, System.Windows.Forms
         $area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
         $image = New-Object System.Drawing.Bitmap $area.Width, $area.Height

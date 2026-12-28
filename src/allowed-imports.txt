@@ -2,5 +2,12 @@
 # build.ps1 fails and deletes the .exe if it finds one that is not listed here.
 # Adding a line is a decision, so say why.
 
-ExitProcess     # quit
-MessageBoxA     # milestone 0 greeting
+CreateWindowExA     # open our window
+DefWindowProcA      # let Windows handle the messages we do not care about
+DispatchMessageA    # pass a message to our window procedure
+ExitProcess         # quit
+GetMessageA         # wait for the next message, using no processor time
+GetModuleHandleA    # find out our own program's handle
+LoadCursorA         # the normal arrow pointer
+PostQuitMessage     # tell our message loop to stop
+RegisterClassExA    # describe our window to Windows before opening it
