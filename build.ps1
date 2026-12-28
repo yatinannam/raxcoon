@@ -47,6 +47,7 @@ function Find-Toolchain {
         Ml64 = "$bin\ml64.exe"
         Link = "$bin\link.exe"
         Dumpbin = "$bin\dumpbin.exe"
+        Rc = "${env:ProgramFiles(x86)}\Windows Kits\10\bin\$($sdk.Name)\x64\rc.exe"
         Libs = "$($sdk.FullName)\um\x64"
     }
 }
@@ -104,7 +105,11 @@ $objects = foreach ($file in Get-ChildItem $src -Filter *.asm) {
     $obj
 }
 
-& $tools.Link @linkFlags $objects kernel32.lib user32.lib | Out-Host
+$resources = Join-Path $out 'raxcoon.res'
+& $tools.Rc /nologo "/fo$resources" (Join-Path $src 'raxcoon.rc') | Out-Host
+if ($LASTEXITCODE -ne 0) { throw 'Compiling resources failed.' }
+
+& $tools.Link @linkFlags $objects $resources kernel32.lib user32.lib gdi32.lib | Out-Host
 if ($LASTEXITCODE -ne 0) { throw 'Linking failed.' }
 
 Write-Host ''
@@ -116,6 +121,7 @@ Write-Host ('Size    {0:N0} bytes ({1:N1} KB), {2} build' -f $size, ($size / 1KB
 
 if ($Run) {
     # PowerShell does not wait for windowed programs unless told to.
+    Write-Host 'Running. It closes by itself after 60 seconds, with exit code 2.'
     $process = Start-Process $exe -PassThru -Wait
     Write-Host "Exit    $($process.ExitCode)"
     exit $process.ExitCode

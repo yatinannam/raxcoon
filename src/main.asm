@@ -6,6 +6,8 @@ INCLUDE win64.inc
 
 EXTERN createMainWindow:PROC            ; in window.asm
 
+LIFETIME_MS     EQU 60000               ; the emergency exit fires after this long
+
 ; .data? is memory that starts out as zeros. It takes no room in the .exe.
 .data?
 
@@ -18,14 +20,22 @@ nextMessage     MSG <>
 ;
 ; Inputs:  none
 ; Output:  never returns. The process exit code is 0 after a normal close,
-;          1 if the window could not be opened or the message loop broke.
+;          1 if something could not be set up or the message loop broke,
+;          2 if the emergency exit ended the program.
 ; Changes: everything, which is fine because nobody is waiting for us
 ; ----------------------------------------------------------------------------
 start PROC FRAME
-    ; 20h of shadow space, plus 8 to bring rsp back to a multiple of 16.
-    sub     rsp, 28h
-    .allocstack 28h
+    ; CreateThread takes 6 arguments, so two go on the stack:
+    ; 20h of shadow space + 2 * 8 = 30h, plus 8 for alignment.
+    sub     rsp, 38h
+    .allocstack 38h
     .endprolog
+
+    ; The way out comes before the way in. Our window has no close button, so
+    ; if the emergency exit cannot be set up, no window opens at all.
+    WINCALL CreateThread, 0, 0, ADDR emergencyExit, 0, 0, 0
+    test    rax, rax
+    jz      failed
 
     call    createMainWindow
     test    rax, rax
@@ -56,5 +66,29 @@ failed:
     ; of running whatever bytes come next.
     int     3
 start ENDP
+
+
+; ----------------------------------------------------------------------------
+; emergencyExit - end the program after LIFETIME_MS, whatever else is going on
+;
+; This runs on its own thread: a second worker inside our program, with its own
+; registers and its own stack. If the main thread gets stuck, this one still
+; wakes up on time and ends the whole program.
+;
+; It stays until the tray icon has a Quit that is proven to work.
+;
+; Inputs:  none that we use
+; Output:  never returns
+; Changes: everything on its own thread, nothing on the main one
+; ----------------------------------------------------------------------------
+emergencyExit PROC FRAME
+    sub     rsp, 28h
+    .allocstack 28h
+    .endprolog
+
+    WINCALL Sleep, LIFETIME_MS
+    WINCALL ExitProcess, 2
+    int     3
+emergencyExit ENDP
 
 END

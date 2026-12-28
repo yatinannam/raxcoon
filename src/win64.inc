@@ -4,14 +4,21 @@
 
 ; ---- Messages Windows sends us ---------------------------------------------
 WM_DESTROY          EQU 2               ; our window is gone
-WM_LBUTTONDOWN      EQU 201h            ; left mouse button pressed inside it
 
 ; ---- Creating a window -----------------------------------------------------
-WS_OVERLAPPEDWINDOW EQU 0CF0000h        ; title bar, border and the usual buttons
-WS_VISIBLE          EQU 10000000h       ; show it straight away
-CW_USEDEFAULT       EQU -80000000h      ; let Windows pick the position
+WS_POPUP            EQU 80000000h       ; a bare window: no title bar, no border
+WS_EX_TOPMOST       EQU 8               ; stay above ordinary windows
+WS_EX_TOOLWINDOW    EQU 80h             ; no taskbar button, not in Alt+Tab
+WS_EX_LAYERED       EQU 80000h          ; each pixel can be see-through
+WS_EX_NOACTIVATE    EQU 8000000h        ; clicking it does not take focus
+SW_SHOWNOACTIVATE   EQU 4               ; show it without taking focus
 IDC_ARROW           EQU 32512           ; the normal mouse pointer
-COLOR_WINDOW        EQU 5               ; the standard window background
+
+; ---- Drawing ---------------------------------------------------------------
+DIB_RGB_COLORS      EQU 0               ; pixels hold colours, not palette numbers
+AC_SRC_OVER         EQU 0               ; lay our picture over what is behind it
+AC_SRC_ALPHA        EQU 1               ; our pixels say how solid they are
+ULW_ALPHA           EQU 2               ; use the two settings above
 
 ; ---- Structures ------------------------------------------------------------
 ; A structure is a block of memory with a name for each part. Windows defines
@@ -34,6 +41,21 @@ WNDCLASSEX STRUCT
     hIconSm         QWORD ?
 WNDCLASSEX ENDS
 
+; Describes a picture held in memory.
+BITMAPINFOHEADER STRUCT
+    biSize          DWORD ?             ; size of this structure
+    biWidth         DWORD ?
+    biHeight        DWORD ?             ; negative means the top row comes first
+    biPlanes        WORD ?              ; always 1
+    biBitCount      WORD ?              ; bits per pixel
+    biCompression   DWORD ?
+    biSizeImage     DWORD ?
+    biXPelsPerMeter DWORD ?
+    biYPelsPerMeter DWORD ?
+    biClrUsed       DWORD ?
+    biClrImportant  DWORD ?
+BITMAPINFOHEADER ENDS
+
 ; One message.
 MSG STRUCT
     hwnd            QWORD ?             ; the window it is for
@@ -49,7 +71,10 @@ MSG ENDS
 
 ; ---- Windows functions -----------------------------------------------------
 ; EXTERN tells the assembler "this exists, the linker will find it".
-; The linker finds it in kernel32.lib or user32.lib.
+; The linker finds it in kernel32.lib, user32.lib or gdi32.lib.
+EXTERN CreateCompatibleDC:PROC
+EXTERN CreateDIBSection:PROC
+EXTERN CreateThread:PROC
 EXTERN CreateWindowExA:PROC
 EXTERN DefWindowProcA:PROC
 EXTERN DispatchMessageA:PROC
@@ -59,6 +84,10 @@ EXTERN GetModuleHandleA:PROC
 EXTERN LoadCursorA:PROC
 EXTERN PostQuitMessage:PROC
 EXTERN RegisterClassExA:PROC
+EXTERN SelectObject:PROC
+EXTERN ShowWindow:PROC
+EXTERN Sleep:PROC
+EXTERN UpdateLayeredWindow:PROC
 
 
 ; ----------------------------------------------------------------------------

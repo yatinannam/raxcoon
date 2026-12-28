@@ -1,4 +1,4 @@
-# Builds Raxcoon and runs it on a new virtual machine that GitHub deletes
+# Builds Raxcoon and runs it on new virtual machines that GitHub deletes
 # afterwards. If the raccoon breaks something, it breaks it there.
 name: sandbox
 
@@ -12,8 +12,14 @@ permissions:
 
 jobs:
   build-and-run:
+    name: ${{ matrix.check }}
     runs-on: windows-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        # One machine each, at the same time. The emergency exit takes a minute.
+        check: [Behaviour, EmergencyExit]
     defaults:
       run:
         shell: powershell
@@ -28,14 +34,13 @@ jobs:
       - name: Build release
         run: .\build.ps1 -Release
 
-      - name: Run debug
-        run: .\tools\smoke.ps1 "$env:LOCALAPPDATA\raxcoon\build\debug\raxcoon.exe"
-
-      - name: Run release
-        run: .\tools\smoke.ps1 "$env:LOCALAPPDATA\raxcoon\build\release\raxcoon.exe" -Screenshot desktop.png
+      - name: Run
+        run: |
+          $build = "$env:LOCALAPPDATA\raxcoon\build"
+          .\tools\smoke.ps1 -Exe "$build\debug\raxcoon.exe", "$build\release\raxcoon.exe" -Check ${{ matrix.check }} -Screenshot desktop.png
 
       - uses: actions/upload-artifact@v7
-        if: always()
+        if: always() && matrix.check == 'Behaviour'
         with:
           name: desktop
           path: desktop.png
