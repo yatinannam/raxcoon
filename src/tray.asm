@@ -21,6 +21,8 @@ iconTip         DB "Raxcoon", 0         ; exactly 8 bytes, counting the zero
 
 .data?
 
+PUBLIC trayIcon                         ; the watchdog in main.asm needs hWnd
+
 ALIGN 8
 trayIcon        NOTIFYICONDATA <>
 trayMenu        QWORD ?

@@ -19,7 +19,7 @@ jobs:
       fail-fast: false
       matrix:
         # One machine for each combination, all at the same time.
-        check: [Behaviour, Tray, EmergencyExit]
+        check: [Behaviour, Tray, Stays, Frozen]
         build: [debug, release]
     defaults:
       run:
@@ -36,7 +36,7 @@ jobs:
         run: .\tools\smoke.ps1 -Exe "$env:LOCALAPPDATA\raxcoon\build\${{ matrix.build }}\raxcoon.exe" -Check ${{ matrix.check }} -Screenshot desktop.png
 
       - uses: actions/upload-artifact@v7
-        if: always() && matrix.check != 'EmergencyExit'
+        if: always() && (matrix.check == 'Behaviour' || matrix.check == 'Tray')
         with:
           name: desktop-${{ matrix.check }}-${{ matrix.build }}
           path: desktop.png

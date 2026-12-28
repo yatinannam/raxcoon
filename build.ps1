@@ -121,7 +121,8 @@ Write-Host ('Size    {0:N0} bytes ({1:N1} KB), {2} build' -f $size, ($size / 1KB
 
 if ($Run) {
     # PowerShell does not wait for windowed programs unless told to.
-    Write-Host 'Running. It closes by itself after 60 seconds, with exit code 2.'
+    Write-Host 'Running. To stop it, right-click its icon near the clock and choose Quit.'
+    Write-Host 'The icon may be hidden behind the small arrow next to the clock.'
     $process = Start-Process $exe -PassThru -Wait
     Write-Host "Exit    $($process.ExitCode)"
     exit $process.ExitCode

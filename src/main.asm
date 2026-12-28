@@ -7,8 +7,10 @@ INCLUDE win64.inc
 EXTERN createMainWindow:PROC            ; in window.asm
 EXTERN createTray:PROC                  ; in tray.asm
 EXTERN removeTray:PROC
+EXTERN trayIcon:NOTIFYICONDATA
 
-LIFETIME_MS     EQU 60000               ; the emergency exit fires after this long
+CHECK_EVERY_MS  EQU 5000                ; how often the watchdog looks
+PATIENCE_MS     EQU 10000               ; how long it waits for an answer
 
 .const
 
@@ -28,7 +30,7 @@ nextMessage     MSG <>
 ; Inputs:  none
 ; Output:  never returns. The process exit code is 0 after a normal close,
 ;          1 if something could not be set up or the message loop broke,
-;          2 if the emergency exit ended the program,
+;          2 if the watchdog ended the program because it was stuck,
 ;          3 if a raccoon was already running.
 ; Changes: everything, which is fine because nobody is waiting for us
 ; ----------------------------------------------------------------------------
@@ -49,13 +51,13 @@ start PROC FRAME
     cmp     eax, ERROR_ALREADY_EXISTS
     je      alreadyHome
 
-    ; The ways out come before the way in. If either cannot be set up, the
-    ; raccoon never appears.
-    WINCALL CreateThread, 0, 0, ADDR emergencyExit, 0, 0, 0
-    test    rax, rax
-    jz      failed
+    ; The ways out come before the way in: Quit for you, and the watchdog in
+    ; case Quit is stuck. If either cannot be set up, the raccoon never appears.
     call    createTray
     test    eax, eax
+    jz      failed
+    WINCALL CreateThread, 0, 0, ADDR watchdog, 0, 0, 0
+    test    rax, rax
     jz      failed
 
     call    createMainWindow
@@ -95,26 +97,34 @@ start ENDP
 
 
 ; ----------------------------------------------------------------------------
-; emergencyExit - end the program after LIFETIME_MS, whatever else is going on
+; watchdog - end the program if it gets stuck
 ;
 ; This runs on its own thread: a second worker inside our program, with its own
-; registers and its own stack. If the main thread gets stuck, this one still
-; wakes up on time and ends the whole program.
-;
-; It stays until the tray icon has a Quit that is proven to work.
+; registers and its own stack. Every few seconds it sends the main thread an
+; empty message. A healthy main thread answers at once. One that is stuck does
+; not, and then neither the raccoon nor Quit would work, so end everything.
 ;
 ; Inputs:  none that we use
 ; Output:  never returns
 ; Changes: everything on its own thread, nothing on the main one
 ; ----------------------------------------------------------------------------
-emergencyExit PROC FRAME
-    sub     rsp, 28h
-    .allocstack 28h
+watchdog PROC FRAME
+    ; SendMessageTimeoutA takes 7 arguments: 20h + 3 * 8 = 38h, which already
+    ; ends in the 8 we need.
+    sub     rsp, 38h
+    .allocstack 38h
     .endprolog
 
-    WINCALL Sleep, LIFETIME_MS
+lookAgain:
+    WINCALL Sleep, CHECK_EVERY_MS
+    ; Returns 0 if no answer came in time. An open menu is not a problem,
+    ; because Windows keeps answering messages while it waits for a choice.
+    WINCALL SendMessageTimeoutA, trayIcon.hWnd, WM_NULL, 0, 0, SMTO_NORMAL, PATIENCE_MS, 0
+    test    rax, rax
+    jnz     lookAgain
+
     WINCALL ExitProcess, 2
     int     3
-emergencyExit ENDP
+watchdog ENDP
 
 END

@@ -36,6 +36,9 @@ TPM_RIGHTBUTTON     EQU 2               ; either mouse button can pick a line
 TPM_NONOTIFY        EQU 80h             ; no messages about it, please
 TPM_RETURNCMD       EQU 100h            ; just return what was picked
 
+; ---- Threads ---------------------------------------------------------------
+SMTO_NORMAL         EQU 0               ; wait for the answer, up to the limit
+
 ; ---- Errors ----------------------------------------------------------------
 ERROR_ALREADY_EXISTS EQU 183
 
@@ -139,6 +142,7 @@ EXTERN PostQuitMessage:PROC
 EXTERN RegisterClassExA:PROC
 EXTERN RegisterWindowMessageA:PROC
 EXTERN SelectObject:PROC
+EXTERN SendMessageTimeoutA:PROC
 EXTERN SetForegroundWindow:PROC
 EXTERN Shell_NotifyIconA:PROC
 EXTERN ShowWindow:PROC

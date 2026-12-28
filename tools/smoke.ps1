@@ -12,11 +12,14 @@
     Tray           icon, menu, Quit, second copies and a taskbar crash.
                    Changes a taskbar setting and restarts the taskbar, so it
                    only ever runs on GitHub
-    EmergencyExit  freezes the main thread and waits for the 60 second limit
+    Stays          leaves it alone for over a minute, 20 seconds of that with
+                   the menu open. The watchdog must not end a healthy raccoon.
+                   Changes a taskbar setting too, so only on GitHub
+    Frozen         freezes the main thread. The watchdog must end the program
 #>
 param(
     [Parameter(Mandatory)][string]$Exe,
-    [Parameter(Mandatory)][ValidateSet('Behaviour', 'Tray', 'EmergencyExit')][string]$Check,
+    [Parameter(Mandatory)][ValidateSet('Behaviour', 'Tray', 'Stays', 'Frozen')][string]$Check,
     [string]$Screenshot,
     [switch]$OnThisPc
 )
@@ -26,8 +29,8 @@ $ErrorActionPreference = 'Stop'
 if (-not $env:GITHUB_ACTIONS -and -not $OnThisPc) {
     throw 'This starts the program. Run it in a virtual machine, or pass -OnThisPc if you mean it.'
 }
-if (-not $env:GITHUB_ACTIONS -and $Check -eq 'Tray') {
-    throw 'The Tray check restarts the taskbar, so it never runs outside GitHub.'
+if (-not $env:GITHUB_ACTIONS -and $Check -in 'Tray', 'Stays') {
+    throw "The $Check check changes taskbar settings, so it never runs outside GitHub."
 }
 
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
@@ -191,6 +194,18 @@ function Get-IconRect($Window) {
     if ([Native]::Shell_NotifyIconGetRect([ref]$id, [ref]$rect) -eq 0) { $rect }
 }
 
+# New icons start out hidden behind the arrow. Pin ours, so that there is
+# something to click.
+function Show-Icon {
+    Wait-Until {
+        $entry = Get-ChildItem 'HKCU:\Control Panel\NotifyIconSettings' -ErrorAction SilentlyContinue |
+            Where-Object { (Get-ItemProperty $_.PSPath).ExecutablePath -like '*raxcoon.exe' }
+        if ($entry) { Set-ItemProperty -LiteralPath $entry.PSPath -Name IsPromoted -Value 1 -Type DWord }
+        $entry
+    } 10 'Test setup failed: Windows has no settings entry for our icon.'
+    Wait-Briefly 1500
+}
+
 function Test-MenuOpen {
     $menu = [Native]::FindWindow('#32768', [NullString]::Value)
     $menu -ne [IntPtr]::Zero -and [Native]::IsWindowVisible($menu)
@@ -210,16 +225,7 @@ function Test-Tray($Path) {
         Assert (-not [Native]::IsWindowVisible($window)) 'The hidden tray window is visible.'
         Assert (Get-IconRect $window) 'There is no icon near the clock.'
 
-        # New icons start out hidden behind the arrow. Pin ours, so that there is
-        # something to click.
-        Wait-Until {
-            $entry = Get-ChildItem 'HKCU:\Control Panel\NotifyIconSettings' -ErrorAction SilentlyContinue |
-                Where-Object { (Get-ItemProperty $_.PSPath).ExecutablePath -like '*raxcoon.exe' }
-            if ($entry) { Set-ItemProperty -LiteralPath $entry.PSPath -Name IsPromoted -Value 1 -Type DWord }
-            $entry
-        } 10 'Test setup failed: Windows has no settings entry for our icon.'
-        Wait-Briefly 1500
-
+        Show-Icon
         Open-Menu $window
         Assert ([Native]::GetForegroundWindow() -eq $window) 'The menu opened without focus, so it would not close properly.'
         if ($Screenshot) { $null = Save-Desktop $Screenshot }
@@ -261,22 +267,50 @@ function Test-Tray($Path) {
     }
 }
 
-# Freezes the main thread, which is the worst case: the window cannot answer
-# anything, so only the emergency exit can end the program.
-function Test-EmergencyExit($Path) {
+function Test-Stays($Path) {
+    $process = Start-Pet $Path
+    try {
+        $window = [Native]::FindWindow('RaxcoonTray', [NullString]::Value)
+        Show-Icon
+        Open-Menu $window
+        Wait-Briefly 20000
+        Assert (-not $process.HasExited) "It ended with code $($process.ExitCode) while its menu was open."
+        Assert (Test-MenuOpen) 'The menu closed by itself.'
+        [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
+        Wait-Until { -not (Test-MenuOpen) } 3 'Escape did not close the menu.'
+
+        while (((Get-Date) - $process.StartTime).TotalSeconds -lt 70) {
+            Assert (-not $process.HasExited) "It ended by itself with code $($process.ExitCode)."
+            Wait-Briefly 500
+        }
+        $process.Refresh()
+        Assert $process.Responding 'It stopped responding.'
+        $busy = $process.TotalProcessorTime.TotalMilliseconds
+        Write-Host "Passed  still here after 70 seconds, having used $busy ms of processor time: $Path"
+    }
+    finally {
+        if (-not $process.HasExited) { $process.Kill() }
+    }
+}
+
+# Freezes the main thread, which is the worst case: neither the raccoon nor Quit
+# can react, so only the watchdog can end the program.
+function Test-Frozen($Path) {
     $process = Start-Pet $Path
     try {
         $id = [Native]::GetWindowThreadProcessId($process.MainWindowHandle, [IntPtr]::Zero)
         $thread = [Native]::OpenThread(2, $false, $id)      # 2 = may suspend
         Assert ($thread -ne [IntPtr]::Zero) 'Test setup failed: could not open the main thread.'
         Assert ([Native]::SuspendThread($thread) -eq 0) 'Test setup failed: could not freeze the main thread.'
+        $frozen = Get-Date
         Assert (-not $process.Responding) 'Test setup failed: it is not frozen.'
 
-        Assert ($process.WaitForExit(75000)) 'Still running after 75 seconds. The emergency exit does not work.'
-        $seconds = [Math]::Round(($process.ExitTime - $process.StartTime).TotalSeconds, 1)
+        # At most 5 seconds until the watchdog looks, plus 10 seconds of patience.
+        Assert ($process.WaitForExit(30000)) 'Still running 30 seconds after freezing. The watchdog does not work.'
+        $seconds = [Math]::Round(($process.ExitTime - $frozen).TotalSeconds, 1)
         Assert ($process.ExitCode -eq 2) "Exit code was $($process.ExitCode), expected 2."
-        Assert ($seconds -ge 59 -and $seconds -le 65) "It ended after $seconds seconds, expected about 60."
-        Write-Host "Passed  frozen, and still ended itself after $seconds seconds: $Path"
+        Assert ($seconds -ge 10 -and $seconds -le 17) "It ended after $seconds seconds, expected 10 to 15."
+        Write-Host "Passed  frozen, and the watchdog ended it after $seconds seconds: $Path"
     }
     finally {
         if (-not $process.HasExited) { $process.Kill() }
@@ -286,5 +320,6 @@ function Test-EmergencyExit($Path) {
 switch ($Check) {
     'Behaviour' { Test-Behaviour $Exe }
     'Tray' { Test-Tray $Exe }
-    'EmergencyExit' { Test-EmergencyExit $Exe }
+    'Stays' { Test-Stays $Exe }
+    'Frozen' { Test-Frozen $Exe }
 }
