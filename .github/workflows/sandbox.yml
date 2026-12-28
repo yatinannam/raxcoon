@@ -1,0 +1,43 @@
+# Builds Raxcoon and runs it on a new virtual machine that GitHub deletes
+# afterwards. If the raccoon breaks something, it breaks it there.
+name: sandbox
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-run:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Build debug
+        run: .\build.ps1
+
+      - name: Build release
+        run: .\build.ps1 -Release
+
+      - name: Run debug
+        run: .\tools\smoke.ps1 "$env:LOCALAPPDATA\raxcoon\build\debug\raxcoon.exe"
+
+      - name: Run release
+        run: .\tools\smoke.ps1 "$env:LOCALAPPDATA\raxcoon\build\release\raxcoon.exe" -Screenshot desktop.png
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: desktop
+          path: desktop.png
+          if-no-files-found: ignore
+          retention-days: 14
