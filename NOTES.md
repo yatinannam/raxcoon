@@ -96,4 +96,50 @@ Code: [src/main.asm](src/main.asm) and [src/window.asm](src/window.asm). Walkthr
 
 ### Your turn
 
-Look for `YOUR TURN` in `src/window.asm`. Make the raccoon complain when you click inside the window. You will meet the permission list on the way.
+This version has since been replaced. To bring it back, run `git switch -c poke 24f7e55`. To return, run `git switch main`.
+
+Then look for `YOUR TURN` in `src/window.asm`. Make the raccoon complain when you click inside the window. You will meet the permission list on the way.
+
+## Milestone 1b: a see-through square
+
+Code: [src/window.asm](src/window.asm) and [src/main.asm](src/main.asm). Walkthroughs: [docs/window.md](docs/window.md) and [docs/main.md](docs/main.md).
+
+### What is new
+
+**Pixels are numbers.** Each one is 4 bytes, written as alpha, red, green, blue. `FFE08A3C` is solid orange: alpha `FF`, red `E0`, green `8A`, blue `3C`. Alpha `00` is invisible. A picture is a long row of these, so drawing is writing numbers into memory.
+
+**Loops.** `drawSquare` has two, one inside the other. The outer one counts rows and the inner one counts columns. A loop in assembly is a counter, a comparison, and a jump back up.
+
+```asm
+    xor     edx, edx            ; start at 0
+nextPixel:
+    ; ... draw one pixel ...
+    inc     edx                 ; add 1
+    cmp     edx, PET_SIZE
+    jl      nextPixel           ; not there yet, so go round again
+```
+
+**A second thread.** The emergency exit runs alongside the rest of the program. It has its own registers and its own stack, so nothing the main thread does can disturb it.
+
+**New instructions:**
+
+| Instruction | Meaning |
+|---|---|
+| `inc edx` | Add 1 to `edx` |
+| `jl label` | Jump if the first number compared was smaller |
+| `cmovg eax, edx` | Copy `edx` into `eax`, but only if the first number compared was greater |
+| `mov dword ptr [rcx], r10d` | Write 4 bytes to the address held in `rcx` |
+
+The square brackets matter. `rcx` is an address. `[rcx]` is what is stored there.
+
+### r8 or r8d?
+
+They are the same register. `r8` is all 8 bytes and `r8d` is the lower 4, the way `eax` is the lower half of `rax`. Row and column numbers are small, so 4 bytes is plenty, and the instructions are often shorter.
+
+### The bug we avoided
+
+Windows expects each colour to be multiplied by its alpha already. This is called premultiplied alpha. Solid pixels look right either way, so the mistake hides until the first half see-through pixel, which then glows far too brightly. Ours are all fully solid or fully invisible, so we are safe for now. The exercise is not.
+
+### Your turn
+
+Look for `YOUR TURN` in `src/window.asm`. Make the square half see-through, first the wrong way and then the right way.

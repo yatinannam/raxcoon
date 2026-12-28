@@ -39,9 +39,9 @@ A helper for `WINCALL`. It picks `lea`, `xor` or `mov` for one argument.
 
 ## Structures
 
-`WNDCLASSEX` and `MSG` are blocks of memory whose layout Windows defines. Every field has to sit at exactly the right distance from the start. Get one wrong and Windows reads the wrong bytes without complaining.
+`WNDCLASSEX`, `BITMAPINFOHEADER` and `MSG` are blocks of memory whose layout Windows defines. Every field has to sit at exactly the right distance from the start. Get one wrong and Windows reads the wrong bytes without complaining.
 
-`SIZEOF WNDCLASSEX` must be 80 and `SIZEOF MSG` must be 48.
+In bytes, `WNDCLASSEX` must be 80, `BITMAPINFOHEADER` 40 and `MSG` 48.
 
 ## Adding a Windows function
 

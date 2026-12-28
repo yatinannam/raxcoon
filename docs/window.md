@@ -2,17 +2,43 @@
 
 Source: [src/window.asm](../src/window.asm). Uses [win64.inc](win64.md). Called by [main.asm](main.md).
 
-Opens our window and answers the messages Windows sends it. For now it is an ordinary, empty window.
+Our see-through window, and the picture in it. For now the picture is an orange square with its corners cut off.
 
 ## createMainWindow
 
 - **Inputs:** none
-- **Output:** the window's handle in `rax`, or 0 if it failed
-- **Calls:** `GetModuleHandleA`, `LoadCursorA`, `RegisterClassExA`, `CreateWindowExA`
+- **Output:** the window's handle in `rax`, or 0 if anything failed
+- **Calls:** `GetModuleHandleA`, `LoadCursorA`, `RegisterClassExA`, `CreateWindowExA`, `paintPet`, `ShowWindow`
 
-Opening a window takes two steps. First describe a kind of window, called a class: its pointer, its background, and which procedure answers its messages. Then open one of that kind.
+Opening a window takes two steps. First describe a kind of window, called a class: its pointer, and which procedure answers its messages. Then open one of that kind.
 
-A handle is a number Windows gives you to refer to something it owns. You pass it back when you want something done to that window.
+What makes it a pet and not a normal window is the style:
+
+| Style | Effect |
+|---|---|
+| `WS_POPUP` | No title bar and no border |
+| `WS_EX_LAYERED` | Each pixel can be see-through |
+| `WS_EX_TOPMOST` | Stays above ordinary windows |
+| `WS_EX_TOOLWINDOW` | No taskbar button, and not in Alt+Tab |
+| `WS_EX_NOACTIVATE` | Clicking it does not take focus from what you are typing in |
+
+## paintPet
+
+- **Inputs:** `mainWindow`
+- **Output:** 0 in `eax` if anything failed
+- **Calls:** `CreateCompatibleDC`, `CreateDIBSection`, `SelectObject`, `drawSquare`, `UpdateLayeredWindow`
+
+Makes a picture in memory, draws on it, and hands it to Windows. Windows keeps a copy, so nothing needs redrawing when another window passes in front.
+
+Windows also uses the picture to decide who gets a click. Where a pixel is fully see-through, the click goes to the window underneath.
+
+## drawSquare
+
+- **Inputs:** `rcx` = address of the first pixel
+- **Output:** none
+- **Calls:** nothing
+
+Visits all 4,096 pixels, one row at a time. For each one it adds the distance to the nearest side and the distance to the nearest top or bottom edge. That sum is small only near a corner, so those pixels stay see-through.
 
 ## windowProc
 
@@ -22,10 +48,4 @@ A handle is a number Windows gives you to refer to something it owns. You pass i
 
 We never call this ourselves. Windows does, once for every message.
 
-It handles one message, `WM_DESTROY`, by asking the loop in [main.asm](main.md) to stop. Everything else goes to `DefWindowProcA`, which does what windows normally do: move, resize, draw the title bar, close.
-
-### What happens when you click the close button
-
-1. Windows sends `WM_CLOSE`. We pass it to `DefWindowProcA`, which destroys the window.
-2. That sends `WM_DESTROY`. We call `PostQuitMessage`.
-3. `GetMessageA` returns 0, and the loop in `start` ends the program.
+It handles one message, `WM_DESTROY`, by asking the loop in [main.asm](main.md) to stop. Everything else goes to `DefWindowProcA`, which does what windows normally do.

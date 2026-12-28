@@ -32,9 +32,9 @@ Between rounds it lives on your desktop, chases your cursor, and naps when you l
 
 ## What works today
 
-A window opens. It is empty. You can move it, admire it, and close it.
+An orange square floats on your desktop with its corners cut off. You can click straight through the missing corners. After 60 seconds it leaves without saying goodbye.
 
-The raccoon is not in it yet. But the whole program is 3,072 bytes, which is shorter than most emails about scheduling a meeting. The target for the finished game is under 20 KB, with no libraries beyond what ships with Windows.
+The square is a stand-in. The raccoon is in its trailer. But the whole program is 5,120 bytes, which is smaller than most pictures of an orange square. The target for the finished game is under 20 KB, with no libraries beyond what ships with Windows.
 
 ## House rules
 
@@ -44,6 +44,7 @@ A raccoon in your house should have rules. These ones are for the raccoon.
 - **It does not go online.** It has no network code.
 - **It does not read your screen.** It will know where your windows are, never what they say.
 - **It does not watch your typing.** No keyboard or mouse hooks.
+- **It leaves on time.** Until there is a proper Quit button, it ends itself after 60 seconds, even if the rest of it is stuck.
 - **It never asks to be administrator.** Never give a raccoon the master key.
 - **It keeps to the list.** Every Windows function it may use is named in [allowed-imports.txt](src/allowed-imports.txt), with a reason. If the finished program uses any other, the build deletes it.
 
@@ -71,8 +72,8 @@ Tiny unsigned programs written in assembly are unusual, and antivirus software i
 
 - [PLAN.md](PLAN.md): where this is going, one milestone at a time
 - [NOTES.md](NOTES.md): what each milestone taught, for people new to assembly
-- [docs/main.md](docs/main.md): how the program starts, and the loop it lives in
-- [docs/window.md](docs/window.md): opening a window and answering its messages
+- [docs/main.md](docs/main.md): how the program starts, the loop it lives in, and the emergency exit
+- [docs/window.md](docs/window.md): the see-through window and the picture in it
 - [docs/win64.md](docs/win64.md): the macro that makes calling Windows bearable
 - [docs/build.md](docs/build.md): how it is built, checked and sandboxed
 - [graphify-out/GRAPH_REPORT.md](graphify-out/GRAPH_REPORT.md): a generated map of the docs and scripts
@@ -81,7 +82,7 @@ Tiny unsigned programs written in assembly are unusual, and antivirus software i
 
 - [x] Move in
 - [x] Open a window
-- [ ] Become see-through, except for the raccoon
+- [x] Become see-through, in places
 - [ ] Discover gravity
 - [ ] Stand on a window
 - [ ] Steal one snack
