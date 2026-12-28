@@ -172,9 +172,14 @@ function Test-EmergencyExit($Paths) {
             Assert ($thread -ne [IntPtr]::Zero) 'Test setup failed: could not open the main thread.'
             Assert ([Native]::SuspendThread($thread) -eq 0) 'Test setup failed: could not freeze the main thread.'
         }
+        # Confirm all of them are frozen before waiting for any of them. Waiting
+        # takes a minute, and by then the others have ended too.
+        foreach ($pet in $pets) {
+            Assert (-not $pet.Process.HasExited) "Test setup failed: it ended too early. $($pet.Path)"
+            Assert (-not $pet.Process.Responding) "Test setup failed: it is not frozen. $($pet.Path)"
+        }
         foreach ($pet in $pets) {
             $process = $pet.Process
-            Assert (-not $process.Responding) 'Test setup failed: it still responds, so it is not frozen.'
             $left = [Math]::Max(0, 75000 - $pet.Clock.ElapsedMilliseconds)
             Assert ($process.WaitForExit([int]$left)) 'Still running after 75 seconds. The emergency exit does not work.'
             $seconds = [Math]::Round(($process.ExitTime - $process.StartTime).TotalSeconds, 1)
