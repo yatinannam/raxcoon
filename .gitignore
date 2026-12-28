@@ -1,0 +1,8 @@
+# Build output lives in %LOCALAPPDATA%\raxcoon\build, outside this folder.
+# These are here in case something lands in the source tree anyway.
+*.exe
+*.obj
+*.pdb
+*.ilk
+*.res
+*.dmp
