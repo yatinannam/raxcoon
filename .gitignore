@@ -6,3 +6,9 @@
 *.ilk
 *.res
 *.dmp
+
+# Graphify: keep the report and the map, skip caches and local state.
+graphify-out/*
+!graphify-out/GRAPH_REPORT.md
+!graphify-out/graph.html
+!graphify-out/graph.json
