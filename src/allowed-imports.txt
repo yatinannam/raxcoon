@@ -1,0 +1,6 @@
+# Every Windows function Raxcoon is allowed to use, one per line.
+# build.ps1 fails and deletes the .exe if it finds one that is not listed here.
+# Adding a line is a decision, so say why.
+
+ExitProcess     # quit
+MessageBoxA     # milestone 0 greeting

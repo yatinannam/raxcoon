@@ -1,0 +1,122 @@
+<#
+.SYNOPSIS
+    Builds raxcoon.exe.
+.DESCRIPTION
+    Assembles every src\*.asm file and links them with no C runtime.
+    Output goes to %LOCALAPPDATA%\raxcoon\build, not the source folder, because
+    file-sync tools such as OneDrive can lock an .exe while it is being linked.
+    After linking, checks that the .exe uses only the Windows functions listed
+    in src\allowed-imports.txt.
+.PARAMETER Release
+    Build without debug checks or symbols. This is the build whose size counts.
+.PARAMETER Run
+    Run the program on this PC after building, wait for it, and report its
+    exit code. Without this switch nothing is ever started.
+.EXAMPLE
+    .\build.ps1 -Run
+#>
+param(
+    [switch]$Release,
+    [switch]$Run
+)
+
+$ErrorActionPreference = 'Stop'
+
+function Find-Toolchain {
+    $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+    if (-not (Test-Path $vswhere)) {
+        throw 'Visual Studio Build Tools not found. Install them with the "Desktop development with C++" workload.'
+    }
+    $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+    if (-not $vs) {
+        throw 'Build Tools are installed, but the C++ x64 tools are missing. Add them in the Visual Studio Installer.'
+    }
+    $version = (Get-Content "$vs\VC\Auxiliary\Build\Microsoft.VCToolsVersion.default.txt" -TotalCount 1).Trim()
+    $bin = "$vs\VC\Tools\MSVC\$version\bin\Hostx64\x64"
+
+    $kits = "${env:ProgramFiles(x86)}\Windows Kits\10\Lib"
+    $sdk = Get-ChildItem $kits -Directory -ErrorAction SilentlyContinue |
+        Where-Object { Test-Path "$($_.FullName)\um\x64\kernel32.lib" } |
+        Sort-Object { [version]$_.Name } |
+        Select-Object -Last 1
+    if (-not $sdk) {
+        throw 'Windows SDK not found. Add one in the Visual Studio Installer.'
+    }
+
+    @{
+        Ml64 = "$bin\ml64.exe"
+        Link = "$bin\link.exe"
+        Dumpbin = "$bin\dumpbin.exe"
+        Libs = "$($sdk.FullName)\um\x64"
+    }
+}
+
+# A program can only touch files, the registry or the network by calling Windows
+# functions. This checks the finished .exe, not the source, so it catches
+# mistakes anywhere in the code. It guards against accidents, not against code
+# written to hide: the raw "syscall" instruction would bypass it, so never use it.
+# LoadLibrary and GetProcAddress must never be allowed: they would let the
+# program reach functions that do not show up in this list.
+function Assert-AllowedImports($Dumpbin, $Exe, $ListFile) {
+    $allowed = Get-Content $ListFile |
+        ForEach-Object { ($_ -replace '#.*').Trim() } |
+        Where-Object { $_ }
+    $dump = & $Dumpbin /nologo /imports $Exe
+    if ($LASTEXITCODE -ne 0) { throw 'Could not read the imports of the .exe.' }
+    $used = @($dump | ForEach-Object {
+        if ($_ -match '^\s+[0-9A-F]+\s+(\w+)$') { $Matches[1] }
+        elseif ($_ -match '^\s+(Ordinal\s+\d+)') { $Matches[1] }
+    })
+    if ($used.Count -eq 0) { throw 'Found no imports at all, so the check itself is broken.' }
+
+    $extra = @($used | Where-Object { $_ -notin $allowed })
+    if ($extra.Count -gt 0) {
+        Remove-Item $Exe
+        throw "Deleted the .exe. It uses functions that are not allowed: $($extra -join ', ')"
+    }
+    Write-Host "Uses    $($used -join ', ')"
+}
+
+$tools = Find-Toolchain
+$flavor = if ($Release) { 'release' } else { 'debug' }
+$src = Join-Path $PSScriptRoot 'src'
+$out = Join-Path $env:LOCALAPPDATA "raxcoon\build\$flavor"
+$exe = Join-Path $out 'raxcoon.exe'
+New-Item -ItemType Directory -Force $out | Out-Null
+
+# /WX turns warnings into errors. In assembly a warning is usually a bug.
+$asmFlags = @('/nologo', '/c', '/W3', '/WX', "/I$src")
+$linkFlags = @(
+    '/NOLOGO', '/WX', '/NODEFAULTLIB', '/MACHINE:X64', '/SUBSYSTEM:WINDOWS',
+    '/ENTRY:start', '/INCREMENTAL:NO', "/LIBPATH:$($tools.Libs)", "/OUT:$exe"
+)
+if ($Release) {
+    $linkFlags += @('/OPT:REF', '/OPT:ICF')
+} else {
+    $asmFlags += @('/Zi', '/DDEBUG')
+    $linkFlags += @('/DEBUG', "/PDB:$out\raxcoon.pdb")
+}
+
+$objects = foreach ($file in Get-ChildItem $src -Filter *.asm) {
+    $obj = Join-Path $out "$($file.BaseName).obj"
+    & $tools.Ml64 @asmFlags "/Fo$obj" $file.FullName | Out-Host
+    if ($LASTEXITCODE -ne 0) { throw "Assembling $($file.Name) failed." }
+    $obj
+}
+
+& $tools.Link @linkFlags $objects kernel32.lib user32.lib | Out-Host
+if ($LASTEXITCODE -ne 0) { throw 'Linking failed.' }
+
+Write-Host ''
+Assert-AllowedImports $tools.Dumpbin $exe (Join-Path $src 'allowed-imports.txt')
+
+$size = (Get-Item $exe).Length
+Write-Host "Built   $exe"
+Write-Host ('Size    {0:N0} bytes ({1:N1} KB), {2} build' -f $size, ($size / 1KB), $flavor)
+
+if ($Run) {
+    # PowerShell does not wait for windowed programs unless told to.
+    $process = Start-Process $exe -PassThru -Wait
+    Write-Host "Exit    $($process.ExitCode)"
+    exit $process.ExitCode
+}
