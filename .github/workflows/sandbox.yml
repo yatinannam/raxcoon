@@ -12,14 +12,15 @@ permissions:
 
 jobs:
   build-and-run:
-    name: ${{ matrix.check }}
+    name: ${{ matrix.check }} (${{ matrix.build }})
     runs-on: windows-latest
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        # One machine each, at the same time. The emergency exit takes a minute.
-        check: [Behaviour, EmergencyExit]
+        # One machine for each combination, all at the same time.
+        check: [Behaviour, Tray, EmergencyExit]
+        build: [debug, release]
     defaults:
       run:
         shell: powershell
@@ -28,21 +29,16 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Build debug
-        run: .\build.ps1
-
-      - name: Build release
-        run: .\build.ps1 -Release
+      - name: Build
+        run: .\build.ps1 -Release:$${{ matrix.build == 'release' }}
 
       - name: Run
-        run: |
-          $build = "$env:LOCALAPPDATA\raxcoon\build"
-          .\tools\smoke.ps1 -Exe "$build\debug\raxcoon.exe", "$build\release\raxcoon.exe" -Check ${{ matrix.check }} -Screenshot desktop.png
+        run: .\tools\smoke.ps1 -Exe "$env:LOCALAPPDATA\raxcoon\build\${{ matrix.build }}\raxcoon.exe" -Check ${{ matrix.check }} -Screenshot desktop.png
 
       - uses: actions/upload-artifact@v7
-        if: always() && matrix.check == 'Behaviour'
+        if: always() && matrix.check != 'EmergencyExit'
         with:
-          name: desktop
+          name: desktop-${{ matrix.check }}-${{ matrix.build }}
           path: desktop.png
           if-no-files-found: ignore
           retention-days: 14

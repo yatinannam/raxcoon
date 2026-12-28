@@ -6,14 +6,17 @@
     refuses to run on a normal PC unless you pass -OnThisPc, because it starts
     the program, moves the mouse and types.
 .PARAMETER Exe
-    One or more copies of raxcoon.exe to check.
+    The raxcoon.exe to check.
 .PARAMETER Check
     Behaviour      looks, clicks, focus, idle cost and closing
+    Tray           icon, menu, Quit, second copies and a taskbar crash.
+                   Changes a taskbar setting and restarts the taskbar, so it
+                   only ever runs on GitHub
     EmergencyExit  freezes the main thread and waits for the 60 second limit
 #>
 param(
-    [Parameter(Mandatory)][string[]]$Exe,
-    [Parameter(Mandatory)][ValidateSet('Behaviour', 'EmergencyExit')][string]$Check,
+    [Parameter(Mandatory)][string]$Exe,
+    [Parameter(Mandatory)][ValidateSet('Behaviour', 'Tray', 'EmergencyExit')][string]$Check,
     [string]$Screenshot,
     [switch]$OnThisPc
 )
@@ -22,6 +25,9 @@ $ErrorActionPreference = 'Stop'
 
 if (-not $env:GITHUB_ACTIONS -and -not $OnThisPc) {
     throw 'This starts the program. Run it in a virtual machine, or pass -OnThisPc if you mean it.'
+}
+if (-not $env:GITHUB_ACTIONS -and $Check -eq 'Tray') {
+    throw 'The Tray check restarts the taskbar, so it never runs outside GitHub.'
 }
 
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
@@ -37,6 +43,10 @@ public static class Native {
     [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint x, uint y, uint data, UIntPtr extra);
     [DllImport("kernel32.dll")] public static extern IntPtr OpenThread(uint access, bool inherit, uint id);
     [DllImport("kernel32.dll")] public static extern uint SuspendThread(IntPtr thread);
+    [StructLayout(LayoutKind.Sequential)] public struct IconId { public uint Size; public IntPtr Window; public uint Id; public Guid Guid; }
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string className, string title);
+    [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("shell32.dll")] public static extern int Shell_NotifyIconGetRect(ref IconId id, out Rect rect);
     [DllImport("shcore.dll")] public static extern int GetProcessDpiAwareness(IntPtr process, out int awareness);
 }
 '@
@@ -54,12 +64,29 @@ function Wait-Briefly($Milliseconds) {
     }
 }
 
-function Click-At($X, $Y) {
+function Click-At($X, $Y, [switch]$Right) {
+    $down, $up = if ($Right) { 8, 16 } else { 2, 4 }
     $null = [Native]::SetCursorPos($X, $Y)
     Wait-Briefly 100
-    [Native]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)      # left button down
-    [Native]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)      # left button up
+    [Native]::mouse_event($down, 0, 0, 0, [UIntPtr]::Zero)
+    [Native]::mouse_event($up, 0, 0, 0, [UIntPtr]::Zero)
     Wait-Briefly 250
+}
+
+function Wait-Until([scriptblock]$Condition, $Seconds, $Problem) {
+    $deadline = (Get-Date).AddSeconds($Seconds)
+    while (-not (& $Condition)) {
+        Assert ((Get-Date) -lt $deadline) $Problem
+        Wait-Briefly 100
+    }
+}
+
+function Save-Desktop($Path) {
+    $area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $image = New-Object System.Drawing.Bitmap $area.Width, $area.Height
+    [System.Drawing.Graphics]::FromImage($image).CopyFromScreen($area.Location, [System.Drawing.Point]::Empty, $area.Size)
+    if ($Path) { $image.Save($Path) }
+    $image
 }
 
 function Start-Pet($Path) {
@@ -113,11 +140,7 @@ function Test-Behaviour($Path) {
         $height = $rect.Bottom - $rect.Top
         Assert ($width -eq 64 -and $height -eq 64) "It is $width x $height pixels, expected 64 x 64."
 
-        $area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-        $image = New-Object System.Drawing.Bitmap $area.Width, $area.Height
-        [System.Drawing.Graphics]::FromImage($image).CopyFromScreen($area.Location, [System.Drawing.Point]::Empty, $area.Size)
-        if ($Screenshot) { $image.Save($Screenshot) }
-
+        $image = Save-Desktop $Screenshot
         $middle = $image.GetPixel($rect.Left + 32, $rect.Top + 32).Name
         Assert ($middle -eq 'ffe08a3c') "The middle is $middle, expected ffe08a3c."
         foreach ($corner in @(2, 2), @(61, 2), @(2, 61), @(61, 61)) {
@@ -158,43 +181,110 @@ function Test-Behaviour($Path) {
     }
 }
 
-# Freezes the main thread, which is the worst case: the window cannot answer
-# anything, so only the emergency exit can end the program.
-function Test-EmergencyExit($Paths) {
-    $pets = @()
+# Where our icon is on the screen, or nothing if there is no icon.
+function Get-IconRect($Window) {
+    $id = New-Object Native+IconId
+    $id.Size = [System.Runtime.InteropServices.Marshal]::SizeOf([type][Native+IconId])
+    $id.Window = $Window
+    $id.Id = 1
+    $rect = New-Object Native+Rect
+    if ([Native]::Shell_NotifyIconGetRect([ref]$id, [ref]$rect) -eq 0) { $rect }
+}
+
+function Test-MenuOpen {
+    $menu = [Native]::FindWindow('#32768', [NullString]::Value)
+    $menu -ne [IntPtr]::Zero -and [Native]::IsWindowVisible($menu)
+}
+
+function Open-Menu($Window) {
+    $rect = Get-IconRect $Window
+    Click-At ([int](($rect.Left + $rect.Right) / 2)) ([int](($rect.Top + $rect.Bottom) / 2)) -Right
+    Wait-Until { Test-MenuOpen } 5 'Right-clicking the icon did not open a menu.'
+}
+
+function Test-Tray($Path) {
+    $process = Start-Pet $Path
     try {
-        foreach ($path in $Paths) {
-            $clock = [Diagnostics.Stopwatch]::StartNew()
-            $process = Start-Pet $path
-            $pets += @{ Path = $path; Process = $process; Clock = $clock }
-            $id = [Native]::GetWindowThreadProcessId($process.MainWindowHandle, [IntPtr]::Zero)
-            $thread = [Native]::OpenThread(2, $false, $id)      # 2 = may suspend
-            Assert ($thread -ne [IntPtr]::Zero) 'Test setup failed: could not open the main thread.'
-            Assert ([Native]::SuspendThread($thread) -eq 0) 'Test setup failed: could not freeze the main thread.'
-        }
-        # Confirm all of them are frozen before waiting for any of them. Waiting
-        # takes a minute, and by then the others have ended too.
-        foreach ($pet in $pets) {
-            Assert (-not $pet.Process.HasExited) "Test setup failed: it ended too early. $($pet.Path)"
-            Assert (-not $pet.Process.Responding) "Test setup failed: it is not frozen. $($pet.Path)"
-        }
-        foreach ($pet in $pets) {
-            $process = $pet.Process
-            $left = [Math]::Max(0, 75000 - $pet.Clock.ElapsedMilliseconds)
-            Assert ($process.WaitForExit([int]$left)) 'Still running after 75 seconds. The emergency exit does not work.'
-            $seconds = [Math]::Round(($process.ExitTime - $process.StartTime).TotalSeconds, 1)
-            Assert ($process.ExitCode -eq 2) "Exit code was $($process.ExitCode), expected 2."
-            Assert ($seconds -ge 59 -and $seconds -le 65) "It ended after $seconds seconds, expected about 60."
-            Write-Host "Passed  frozen, and still ended itself after $seconds seconds: $($pet.Path)"
-        }
+        $window = [Native]::FindWindow('RaxcoonTray', [NullString]::Value)
+        Assert ($window -ne [IntPtr]::Zero) 'The hidden tray window does not exist.'
+        Assert (-not [Native]::IsWindowVisible($window)) 'The hidden tray window is visible.'
+        Assert (Get-IconRect $window) 'There is no icon near the clock.'
+
+        # New icons start out hidden behind the arrow. Pin ours, so that there is
+        # something to click.
+        Wait-Until {
+            $entry = Get-ChildItem 'HKCU:\Control Panel\NotifyIconSettings' -ErrorAction SilentlyContinue |
+                Where-Object { (Get-ItemProperty $_.PSPath).ExecutablePath -like '*raxcoon.exe' }
+            if ($entry) { Set-ItemProperty -LiteralPath $entry.PSPath -Name IsPromoted -Value 1 -Type DWord }
+            $entry
+        } 10 'Test setup failed: Windows has no settings entry for our icon.'
+        Wait-Briefly 1500
+
+        Open-Menu $window
+        Assert ([Native]::GetForegroundWindow() -eq $window) 'The menu opened without focus, so it would not close properly.'
+        if ($Screenshot) { $null = Save-Desktop $Screenshot }
+        Click-At 500 400
+        Wait-Until { -not (Test-MenuOpen) } 3 'The menu stayed open after a click elsewhere.'
+        Assert (-not $process.HasExited) 'Closing the menu ended the program.'
+        Write-Host 'Menu    opens from the icon, and closes on a click elsewhere'
+
+        $second = Start-Process $Path -PassThru
+        $null = $second.Handle
+        Assert ($second.WaitForExit(5000)) 'A second copy kept running.'
+        Assert ($second.ExitCode -eq 3) "The second copy exited with code $($second.ExitCode), expected 3."
+        Assert (-not $process.HasExited) 'Starting a second copy ended the first.'
+        Write-Host 'Copies  a second one leaves at once, and the first stays'
+
+        Get-Process explorer | Stop-Process -Force
+        Wait-Until { -not (Get-IconRect $window) } 10 'Test setup failed: the taskbar did not go away.'
+        Wait-Briefly 2000
+        if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer.exe }
+        Wait-Until { Get-IconRect $window } 30 'The icon did not come back after the taskbar restarted.'
+        Assert (-not $process.HasExited) 'It did not survive a taskbar restart.'
+        Write-Host 'Taskbar the icon comes back after a crash'
+        Wait-Briefly 2000
+
+        Open-Menu $window
+        [System.Windows.Forms.SendKeys]::SendWait('{DOWN}{ENTER}')
+        Assert ($process.WaitForExit(5000)) 'Still running 5 seconds after choosing Quit.'
+        Assert ($process.ExitCode -eq 0) "Exit code was $($process.ExitCode), expected 0."
+        Assert (-not (Get-IconRect $window)) 'The icon stayed behind after Quit.'
+        Write-Host 'Quit    works, and leaves no process and no icon'
+        Write-Host "Passed  $Path"
+    }
+    catch {
+        if ($Screenshot) { $null = Save-Desktop $Screenshot }
+        throw
     }
     finally {
-        foreach ($pet in $pets) { if (-not $pet.Process.HasExited) { $pet.Process.Kill() } }
+        if (-not $process.HasExited) { $process.Kill() }
     }
 }
 
-if ($Check -eq 'Behaviour') {
-    foreach ($path in $Exe) { Test-Behaviour $path }
-} else {
-    Test-EmergencyExit $Exe
+# Freezes the main thread, which is the worst case: the window cannot answer
+# anything, so only the emergency exit can end the program.
+function Test-EmergencyExit($Path) {
+    $process = Start-Pet $Path
+    try {
+        $id = [Native]::GetWindowThreadProcessId($process.MainWindowHandle, [IntPtr]::Zero)
+        $thread = [Native]::OpenThread(2, $false, $id)      # 2 = may suspend
+        Assert ($thread -ne [IntPtr]::Zero) 'Test setup failed: could not open the main thread.'
+        Assert ([Native]::SuspendThread($thread) -eq 0) 'Test setup failed: could not freeze the main thread.'
+        Assert (-not $process.Responding) 'Test setup failed: it is not frozen.'
+
+        Assert ($process.WaitForExit(75000)) 'Still running after 75 seconds. The emergency exit does not work.'
+        $seconds = [Math]::Round(($process.ExitTime - $process.StartTime).TotalSeconds, 1)
+        Assert ($process.ExitCode -eq 2) "Exit code was $($process.ExitCode), expected 2."
+        Assert ($seconds -ge 59 -and $seconds -le 65) "It ended after $seconds seconds, expected about 60."
+        Write-Host "Passed  frozen, and still ended itself after $seconds seconds: $Path"
+    }
+    finally {
+        if (-not $process.HasExited) { $process.Kill() }
+    }
+}
+
+switch ($Check) {
+    'Behaviour' { Test-Behaviour $Exe }
+    'Tray' { Test-Tray $Exe }
+    'EmergencyExit' { Test-EmergencyExit $Exe }
 }

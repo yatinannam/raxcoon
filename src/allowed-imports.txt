@@ -2,19 +2,30 @@
 # build.ps1 fails and deletes the .exe if it finds one that is not listed here.
 # Adding a line is a decision, so say why.
 
-CreateCompatibleDC  # a drawing surface in memory, not the screen
-CreateDIBSection    # the pixels of our picture
-CreateThread        # runs the emergency exit separately from everything else
-CreateWindowExA     # open our window
-DefWindowProcA      # let Windows handle the messages we do not care about
-DispatchMessageA    # pass a message to our window procedure
-ExitProcess         # quit
-GetMessageA         # wait for the next message, using no processor time
-GetModuleHandleA    # find out our own program's handle
-LoadCursorA         # the normal arrow pointer
-PostQuitMessage     # tell our message loop to stop
-RegisterClassExA    # describe our window to Windows before opening it
-SelectObject        # put our picture on our drawing surface
-ShowWindow          # show our window without taking focus
-Sleep               # the emergency exit waits with this
-UpdateLayeredWindow # hand our finished picture to Windows
+AppendMenuA            # add a line to our menu
+CreateCompatibleDC     # a drawing surface in memory, not the screen
+CreateDIBSection       # the pixels of our picture
+CreateMutexA           # notice when another copy is already running
+CreatePopupMenu        # the menu of our icon near the clock
+CreateThread           # runs the emergency exit separately from everything else
+CreateWindowExA        # open our window
+DefWindowProcA         # let Windows handle the messages we do not care about
+DispatchMessageA       # pass a message to our window procedure
+ExitProcess            # quit
+GetCursorPos           # open the menu where the mouse is
+GetLastError           # ask why the last call went wrong
+GetMessageA            # wait for the next message, using no processor time
+GetModuleHandleA       # find out our own program's handle
+LoadCursorA            # the normal arrow pointer
+LoadIconA              # the plain program icon, until there is art
+PostMessageA           # only to ourselves, after the menu closes
+PostQuitMessage        # tell our message loop to stop
+RegisterClassExA       # describe our window to Windows before opening it
+RegisterWindowMessageA # hear about it when the taskbar restarts
+SelectObject           # put our picture on our drawing surface
+SetForegroundWindow    # only for the menu, only while it is open
+Shell_NotifyIconA      # add and remove our icon near the clock
+ShowWindow             # show our window without taking focus
+Sleep                  # the emergency exit waits with this
+TrackPopupMenu         # show the menu and wait for a choice
+UpdateLayeredWindow    # hand our finished picture to Windows

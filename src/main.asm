@@ -5,8 +5,15 @@
 INCLUDE win64.inc
 
 EXTERN createMainWindow:PROC            ; in window.asm
+EXTERN createTray:PROC                  ; in tray.asm
+EXTERN removeTray:PROC
 
 LIFETIME_MS     EQU 60000               ; the emergency exit fires after this long
+
+.const
+
+; "Local\" means one per logged-in user, not one per computer.
+onlyOneName     DB "Local\RaxcoonIsHome", 0
 
 ; .data? is memory that starts out as zeros. It takes no room in the .exe.
 .data?
@@ -21,7 +28,8 @@ nextMessage     MSG <>
 ; Inputs:  none
 ; Output:  never returns. The process exit code is 0 after a normal close,
 ;          1 if something could not be set up or the message loop broke,
-;          2 if the emergency exit ended the program.
+;          2 if the emergency exit ended the program,
+;          3 if a raccoon was already running.
 ; Changes: everything, which is fine because nobody is waiting for us
 ; ----------------------------------------------------------------------------
 start PROC FRAME
@@ -31,10 +39,23 @@ start PROC FRAME
     .allocstack 38h
     .endprolog
 
-    ; The way out comes before the way in. Our window has no close button, so
-    ; if the emergency exit cannot be set up, no window opens at all.
+    ; Only one raccoon at a time. A mutex is an object with a name that every
+    ; program can see. If ours exists already, another copy made it. Windows
+    ; removes it when that copy ends, however it ends.
+    WINCALL CreateMutexA, 0, 0, ADDR onlyOneName
+    test    rax, rax
+    jz      failed
+    WINCALL GetLastError                ; must come straight after the call
+    cmp     eax, ERROR_ALREADY_EXISTS
+    je      alreadyHome
+
+    ; The ways out come before the way in. If either cannot be set up, the
+    ; raccoon never appears.
     WINCALL CreateThread, 0, 0, ADDR emergencyExit, 0, 0, 0
     test    rax, rax
+    jz      failed
+    call    createTray
+    test    eax, eax
     jz      failed
 
     call    createMainWindow
@@ -56,11 +77,16 @@ messageLoop:
     jmp     messageLoop
 
 quit:
+    call    removeTray
     ; The number given to PostQuitMessage arrives here in wParam.
     WINCALL ExitProcess, nextMessage.wParam
 
 failed:
+    call    removeTray
     WINCALL ExitProcess, 1
+
+alreadyHome:
+    WINCALL ExitProcess, 3
 
     ; ExitProcess never comes back. If that were ever untrue, stop here instead
     ; of running whatever bytes come next.

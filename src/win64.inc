@@ -3,7 +3,11 @@
 ; ============================================================================
 
 ; ---- Messages Windows sends us ---------------------------------------------
+WM_NULL             EQU 0               ; means nothing, does nothing
 WM_DESTROY          EQU 2               ; our window is gone
+WM_LBUTTONUP        EQU 202h            ; left mouse button released
+WM_RBUTTONUP        EQU 205h            ; right mouse button released
+WM_APP              EQU 8000h           ; numbers from here up are ours to define
 
 ; ---- Creating a window -----------------------------------------------------
 WS_POPUP            EQU 80000000h       ; a bare window: no title bar, no border
@@ -19,6 +23,21 @@ DIB_RGB_COLORS      EQU 0               ; pixels hold colours, not palette numbe
 AC_SRC_OVER         EQU 0               ; lay our picture over what is behind it
 AC_SRC_ALPHA        EQU 1               ; our pixels say how solid they are
 ULW_ALPHA           EQU 2               ; use the two settings above
+
+; ---- The icon near the clock, and its menu ---------------------------------
+IDI_APPLICATION     EQU 32512           ; the plain program icon
+NIM_ADD             EQU 0               ; add our icon
+NIM_DELETE          EQU 2               ; remove it
+NIF_MESSAGE         EQU 1               ; these three say which fields we filled in
+NIF_ICON            EQU 2
+NIF_TIP             EQU 4
+MF_STRING           EQU 0               ; a menu line made of text
+TPM_RIGHTBUTTON     EQU 2               ; either mouse button can pick a line
+TPM_NONOTIFY        EQU 80h             ; no messages about it, please
+TPM_RETURNCMD       EQU 100h            ; just return what was picked
+
+; ---- Errors ----------------------------------------------------------------
+ERROR_ALREADY_EXISTS EQU 183
 
 ; ---- Structures ------------------------------------------------------------
 ; A structure is a block of memory with a name for each part. Windows defines
@@ -56,6 +75,32 @@ BITMAPINFOHEADER STRUCT
     biClrImportant  DWORD ?
 BITMAPINFOHEADER ENDS
 
+; Describes our icon near the clock.
+NOTIFYICONDATA STRUCT
+    cbSize          DWORD ?             ; size of this structure
+                    DWORD ?             ; gap
+    hWnd            QWORD ?             ; the window that hears about clicks
+    uID             DWORD ?             ; our number for this icon
+    uFlags          DWORD ?             ; which fields are filled in
+    uCallbackMessage DWORD ?            ; the message sent when it is used
+                    DWORD ?             ; gap
+    hIcon           QWORD ?
+    szTip           BYTE 128 DUP (?)    ; the text shown when pointing at it
+    dwState         DWORD ?             ; nothing from here down is used
+    dwStateMask     DWORD ?
+    szInfo          BYTE 256 DUP (?)
+    uVersion        DWORD ?
+    szInfoTitle     BYTE 64 DUP (?)
+    dwInfoFlags     DWORD ?
+    guidItem        BYTE 16 DUP (?)
+    hBalloonIcon    QWORD ?
+NOTIFYICONDATA ENDS
+
+; Stop the build if a layout is wrong. Windows would not tell us.
+.ERRNZ SIZEOF WNDCLASSEX - 80
+.ERRNZ SIZEOF BITMAPINFOHEADER - 40
+.ERRNZ SIZEOF NOTIFYICONDATA - 528
+
 ; One message.
 MSG STRUCT
     hwnd            QWORD ?             ; the window it is for
@@ -68,25 +113,37 @@ MSG STRUCT
     pointY          DWORD ?
     lPrivate        DWORD ?
 MSG ENDS
+.ERRNZ SIZEOF MSG - 48
 
 ; ---- Windows functions -----------------------------------------------------
 ; EXTERN tells the assembler "this exists, the linker will find it".
-; The linker finds it in kernel32.lib, user32.lib or gdi32.lib.
+; The linker finds it in one of the .lib files named in build.ps1.
+EXTERN AppendMenuA:PROC
 EXTERN CreateCompatibleDC:PROC
 EXTERN CreateDIBSection:PROC
+EXTERN CreateMutexA:PROC
+EXTERN CreatePopupMenu:PROC
 EXTERN CreateThread:PROC
 EXTERN CreateWindowExA:PROC
 EXTERN DefWindowProcA:PROC
 EXTERN DispatchMessageA:PROC
 EXTERN ExitProcess:PROC
+EXTERN GetCursorPos:PROC
+EXTERN GetLastError:PROC
 EXTERN GetMessageA:PROC
 EXTERN GetModuleHandleA:PROC
 EXTERN LoadCursorA:PROC
+EXTERN LoadIconA:PROC
+EXTERN PostMessageA:PROC
 EXTERN PostQuitMessage:PROC
 EXTERN RegisterClassExA:PROC
+EXTERN RegisterWindowMessageA:PROC
 EXTERN SelectObject:PROC
+EXTERN SetForegroundWindow:PROC
+EXTERN Shell_NotifyIconA:PROC
 EXTERN ShowWindow:PROC
 EXTERN Sleep:PROC
+EXTERN TrackPopupMenu:PROC
 EXTERN UpdateLayeredWindow:PROC
 
 

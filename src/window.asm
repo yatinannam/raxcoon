@@ -18,7 +18,8 @@ SEE_THROUGH     EQU 0
 
 .const
 
-windowName      DB "Raxcoon", 0         ; both the title and the class name
+windowName      DB "Raxcoon", 0
+petPosition     DD PET_LEFT, PET_TOP
 
 ; 32 bits per pixel. The height is negative so that the first pixel in memory
 ; is the top left one. With a positive height, pictures start at the bottom.
@@ -40,42 +41,72 @@ pixels          QWORD ?                 ; address of the picture's first pixel
 .code
 
 ; ----------------------------------------------------------------------------
-; createMainWindow - open our window, draw the pet, and show it
+; openWindow - describe a kind of window to Windows, then open one, hidden
 ;
-; Inputs:  none
-; Output:  rax = the window's handle, or 0 if anything failed
-; Changes: rcx, rdx, r8 to r11, xmm0 to xmm5, flags, and the data above
+; It has no size, no position and no border. The pet gets the first two later,
+; along with its picture. The tray's window never needs them.
+;
+; Inputs:  rcx = address of its name, used as both class name and title
+;          rdx = address of the procedure that answers its messages
+;          r8  = extra styles
+; Output:  rax = the window's handle, or 0 if it failed
+; Changes: rcx, rdx, r8 to r11, xmm0 to xmm5, flags, windowClass
 ; ----------------------------------------------------------------------------
-createMainWindow PROC FRAME
+openWindow PROC FRAME
+    ; rbx keeps the styles safe while we call other functions. We have to hand
+    ; it back unchanged, so save it first and restore it last.
+    push    rbx
+    .pushreg rbx
     ; CreateWindowExA takes 12 arguments. Four go in registers and eight on the
-    ; stack, so: 20h of shadow space + 8 * 8 = 60h, plus 8 for alignment.
-    sub     rsp, 68h
-    .allocstack 68h
+    ; stack: 20h of shadow space + 8 * 8 = 60h. The push has already done the
+    ; job of the extra 8.
+    sub     rsp, 60h
+    .allocstack 60h
     .endprolog
 
-    ; x64 cannot store an address straight into memory, so each one goes
-    ; through rax first. Fields we leave alone stay zero, thanks to .data?
+    ; Store what we were given before any call can overwrite the registers.
+    ; Fields we leave alone stay zero, thanks to .data?
+    mov     rbx, r8
+    mov     windowClass.lpszClassName, rcx
+    mov     windowClass.lpfnWndProc, rdx
+    mov     windowClass.cbSize, SIZEOF WNDCLASSEX
     WINCALL GetModuleHandleA, 0
     mov     windowClass.hInstance, rax
     WINCALL LoadCursorA, 0, IDC_ARROW
     mov     windowClass.hCursor, rax
-    lea     rax, windowProc
-    mov     windowClass.lpfnWndProc, rax
-    lea     rax, windowName
-    mov     windowClass.lpszClassName, rax
-    mov     windowClass.cbSize, SIZEOF WNDCLASSEX
 
     WINCALL RegisterClassExA, ADDR windowClass
     ; The answer is only 2 bytes wide and the rest of rax may hold leftovers.
     ; movzx clears them, so that 0 really means 0.
     movzx   eax, ax
     test    eax, eax
-    jz      failed
+    jz      done
 
-    ; Not visible yet. A see-through window has nothing to show until it has
-    ; been given a picture.
     mov     rax, windowClass.hInstance
-    WINCALL CreateWindowExA, WS_EX_LAYERED or WS_EX_TOPMOST or WS_EX_TOOLWINDOW or WS_EX_NOACTIVATE, ADDR windowName, ADDR windowName, WS_POPUP, PET_LEFT, PET_TOP, PET_SIZE, PET_SIZE, 0, 0, rax, 0
+    mov     r10, windowClass.lpszClassName
+    WINCALL CreateWindowExA, rbx, r10, r10, WS_POPUP, 0, 0, 0, 0, 0, 0, rax, 0
+
+done:
+    add     rsp, 60h
+    pop     rbx
+    ret
+openWindow ENDP
+
+
+; ----------------------------------------------------------------------------
+; createMainWindow - open the pet's window, draw the pet, and show it
+;
+; Inputs:  none
+; Output:  rax = the window's handle, or 0 if anything failed
+; Changes: rcx, rdx, r8 to r11, xmm0 to xmm5, flags, and the data above
+; ----------------------------------------------------------------------------
+createMainWindow PROC FRAME
+    sub     rsp, 28h
+    .allocstack 28h
+    .endprolog
+
+    ; WINCALL works for our own procedures too, as they follow the same rules.
+    WINCALL openWindow, ADDR windowName, ADDR windowProc, WS_EX_LAYERED or WS_EX_TOPMOST or WS_EX_TOOLWINDOW or WS_EX_NOACTIVATE
     mov     mainWindow, rax
     test    rax, rax
     jz      failed
@@ -89,12 +120,12 @@ createMainWindow PROC FRAME
     WINCALL ShowWindow, mainWindow, SW_SHOWNOACTIVATE
 
     mov     rax, mainWindow
-    add     rsp, 68h
+    add     rsp, 28h
     ret
 
 failed:
     xor     eax, eax
-    add     rsp, 68h
+    add     rsp, 28h
     ret
 createMainWindow ENDP
 
@@ -130,11 +161,12 @@ paintPet PROC FRAME
     mov     rcx, pixels
     call    drawSquare
 
+    ; This also gives the window its position and size.
     ; Arguments past the fourth cannot use ADDR, so load those first.
     mov     rax, surface
     lea     r10, pictureStart
     lea     r11, blending
-    WINCALL UpdateLayeredWindow, mainWindow, 0, 0, ADDR pictureSize, rax, r10, 0, r11, ULW_ALPHA
+    WINCALL UpdateLayeredWindow, mainWindow, 0, ADDR petPosition, ADDR pictureSize, rax, r10, 0, r11, ULW_ALPHA
 
 done:
     add     rsp, 48h

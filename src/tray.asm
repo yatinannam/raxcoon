@@ -1,0 +1,212 @@
+; ============================================================================
+; tray.asm - the icon near the clock, and its menu
+;
+; Quit in this menu is the way out of the program. So the rule here is: no icon,
+; no raccoon. If the icon cannot be shown, the program ends.
+; ============================================================================
+
+INCLUDE win64.inc
+
+EXTERN openWindow:PROC                  ; in window.asm
+
+WM_TRAYICON     EQU WM_APP + 1          ; our own message: the icon was used
+MENU_QUIT       EQU 1                   ; our own number for the Quit line
+
+.const
+
+trayName        DB "RaxcoonTray", 0     ; the class name of the hidden window
+taskbarMessage  DB "TaskbarCreated", 0  ; Windows defines this exact text
+quitText        DB "Quit", 0
+iconTip         DB "Raxcoon", 0         ; exactly 8 bytes, counting the zero
+
+.data?
+
+ALIGN 8
+trayIcon        NOTIFYICONDATA <>
+trayMenu        QWORD ?
+taskbarCreated  DWORD ?                 ; the number Windows gave that message
+mouseX          DWORD ?                 ; these two must stay together, because
+mouseY          DWORD ?                 ; GetCursorPos fills in both at once
+
+.code
+
+; ----------------------------------------------------------------------------
+; createTray - build the menu and put our icon near the clock
+;
+; The icon needs a window to send its clicks to, and a menu only closes
+; properly if its window has focus. The pet must never take focus, so this is
+; a second window that is never shown.
+;
+; Inputs:  none
+; Output:  eax = 0 if anything failed
+; Changes: rcx, rdx, r8 to r11, xmm0 to xmm5, flags, and the data above
+; ----------------------------------------------------------------------------
+createTray PROC FRAME
+    sub     rsp, 28h
+    .allocstack 28h
+    .endprolog
+
+    ; If the taskbar crashes and restarts, it forgets every icon and then sends
+    ; this message to everybody. We must know its number before our window opens.
+    WINCALL RegisterWindowMessageA, ADDR taskbarMessage
+    mov     taskbarCreated, eax
+    test    eax, eax
+    jz      done
+
+    WINCALL CreatePopupMenu
+    mov     trayMenu, rax
+    test    rax, rax
+    jz      done
+    WINCALL AppendMenuA, trayMenu, MF_STRING, MENU_QUIT, ADDR quitText
+    test    eax, eax
+    jz      done
+
+    ; YOUR TURN
+    ; Teach the raccoon to nap. Add a "Nap" line to the menu that hides it, and
+    ; a "Wake up" line that brings it back.
+    ;   1. Here: two more AppendMenuA calls, with two new numbers and strings.
+    ;   2. In showMenu, below: compare ebx with your numbers, and use
+    ;          WINCALL ShowWindow, mainWindow, 0
+    ;      to hide it. SW_SHOWNOACTIVATE instead of 0 brings it back.
+    ;   3. mainWindow lives in window.asm. Share it by adding PUBLIC mainWindow
+    ;      there, and EXTERN mainWindow:QWORD here.
+
+    WINCALL openWindow, ADDR trayName, ADDR trayProc, WS_EX_TOOLWINDOW
+    test    rax, rax
+    jz      done
+
+    mov     trayIcon.hWnd, rax
+    mov     trayIcon.cbSize, SIZEOF NOTIFYICONDATA
+    mov     trayIcon.uID, 1
+    mov     trayIcon.uFlags, NIF_MESSAGE or NIF_ICON or NIF_TIP
+    mov     trayIcon.uCallbackMessage, WM_TRAYICON
+    WINCALL LoadIconA, 0, IDI_APPLICATION       ; a stand-in until there is art
+    mov     trayIcon.hIcon, rax
+    ; The tip is 8 bytes long, so the whole text fits in one register.
+    mov     rax, qword ptr iconTip
+    mov     qword ptr trayIcon.szTip, rax
+
+    WINCALL Shell_NotifyIconA, NIM_ADD, ADDR trayIcon
+
+done:
+    add     rsp, 28h
+    ret
+createTray ENDP
+
+
+; ----------------------------------------------------------------------------
+; removeTray - take our icon away
+;
+; Without this the icon stays behind until the mouse passes over it.
+; Safe to call even if the icon was never added.
+;
+; Inputs:  none
+; Output:  none
+; Changes: rax, rcx, rdx, r8 to r11, xmm0 to xmm5, flags
+; ----------------------------------------------------------------------------
+removeTray PROC FRAME
+    sub     rsp, 28h
+    .allocstack 28h
+    .endprolog
+    WINCALL Shell_NotifyIconA, NIM_DELETE, ADDR trayIcon
+    add     rsp, 28h
+    ret
+removeTray ENDP
+
+
+; ----------------------------------------------------------------------------
+; showMenu - open the menu at the mouse, wait for a choice, and act on it
+;
+; Inputs:  none
+; Output:  none
+; Changes: rax, rcx, rdx, r8 to r11, xmm0 to xmm5, flags, mouseX, mouseY
+; ----------------------------------------------------------------------------
+showMenu PROC FRAME
+    ; rbx is one of the registers a procedure must hand back unchanged. That
+    ; also means the functions we call will not disturb it, so it is a good
+    ; place to keep something across a call. Save it first, restore it last.
+    push    rbx
+    .pushreg rbx
+    ; TrackPopupMenu takes 7 arguments: 20h + 3 * 8 = 38h. The push already
+    ; moved rsp by 8, so round up to 40h to keep it a multiple of 16.
+    sub     rsp, 40h
+    .allocstack 40h
+    .endprolog
+
+    WINCALL GetCursorPos, ADDR mouseX
+
+    ; Without focus, the menu would stay open when the user clicks elsewhere.
+    WINCALL SetForegroundWindow, trayIcon.hWnd
+
+    ; This waits until the user picks something, and returns its number, or 0
+    ; if they changed their mind.
+    mov     r10d, mouseX
+    mov     r11d, mouseY
+    mov     rax, trayIcon.hWnd
+    WINCALL TrackPopupMenu, trayMenu, TPM_RIGHTBUTTON or TPM_NONOTIFY or TPM_RETURNCMD, r10, r11, 0, rax, 0
+    mov     ebx, eax
+
+    ; Microsoft's documentation asks for this. An empty message to ourselves
+    ; stops the menu from closing at once the next time it opens.
+    WINCALL PostMessageA, trayIcon.hWnd, WM_NULL, 0, 0
+
+    cmp     ebx, MENU_QUIT
+    jne     done
+    WINCALL PostQuitMessage, 0
+
+done:
+    add     rsp, 40h
+    pop     rbx
+    ret
+showMenu ENDP
+
+
+; ----------------------------------------------------------------------------
+; trayProc - Windows calls this for every message sent to the hidden window
+;
+; Inputs:  rcx = window handle, edx = message, r8 = wParam, r9 = lParam
+; Output:  rax = the answer, usually 0 for a message we handled
+; Changes: rcx, rdx, r8 to r11, xmm0 to xmm5, flags
+; ----------------------------------------------------------------------------
+trayProc PROC FRAME
+    sub     rsp, 28h
+    .allocstack 28h
+    .endprolog
+
+    cmp     edx, WM_TRAYICON
+    je      iconUsed
+    cmp     edx, taskbarCreated
+    je      taskbarRestarted
+    cmp     edx, WM_DESTROY
+    je      quit
+
+    WINCALL DefWindowProcA
+    add     rsp, 28h
+    ret
+
+iconUsed:
+    ; r9d says what the mouse did. Either button opens the menu, on release.
+    cmp     r9d, WM_RBUTTONUP
+    je      openMenu
+    cmp     r9d, WM_LBUTTONUP
+    jne     handled
+openMenu:
+    call    showMenu
+    jmp     handled
+
+taskbarRestarted:
+    WINCALL Shell_NotifyIconA, NIM_ADD, ADDR trayIcon
+    test    eax, eax
+    jnz     handled
+    ; No icon means no way to quit, so quit now. This falls through on purpose.
+
+quit:
+    WINCALL PostQuitMessage, 0
+
+handled:
+    xor     eax, eax
+    add     rsp, 28h
+    ret
+trayProc ENDP
+
+END

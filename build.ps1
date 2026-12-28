@@ -109,7 +109,7 @@ $resources = Join-Path $out 'raxcoon.res'
 & $tools.Rc /nologo "/fo$resources" (Join-Path $src 'raxcoon.rc') | Out-Host
 if ($LASTEXITCODE -ne 0) { throw 'Compiling resources failed.' }
 
-& $tools.Link @linkFlags $objects $resources kernel32.lib user32.lib gdi32.lib | Out-Host
+& $tools.Link @linkFlags $objects $resources kernel32.lib user32.lib gdi32.lib shell32.lib | Out-Host
 if ($LASTEXITCODE -ne 0) { throw 'Linking failed.' }
 
 Write-Host ''
