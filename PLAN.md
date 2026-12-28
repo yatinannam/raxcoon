@@ -12,7 +12,7 @@ I have never written assembly, and learning it is half the point.
 2. Document as we go. After each milestone, add a short section to `NOTES.md`: what is new, which registers and instructions matter, and one bug you hit or avoided. Use small examples. Keep one page per source file in `docs/`, keep the README fun and true, and refresh the Graphify map.
 3. Leave me one small exercise per milestone, marked `; YOUR TURN` in the code. The build must work without it. Review my attempt when I ask.
 4. Comment why, not what. Every procedure starts with a header listing its inputs, output, and the registers it changes.
-5. Commit in small steps and push to `main` on GitHub. The repository is private. Do not make it public or publish a release unless I ask.
+5. Commit in small steps and push to `main` on GitHub. The repository is public. Do not publish a release unless I ask.
 6. If something in this plan turns out to be wrong, tell me and propose a fix. Do not work around it silently.
 7. No emojis anywhere: code, docs, commits or chat.
 8. Never put my PC at risk. New code runs on a throwaway virtual machine first (see Safety). Do not run the program on my PC unless I say so for that milestone.
