@@ -27,7 +27,7 @@ It protects against mistakes. It would not stop code written to hide, which is w
 
 ## The sandbox
 
-Every push to `main` starts two new Windows virtual machines at GitHub. Each builds both versions, runs one set of checks on them, and is then deleted.
+Every push to `main` starts eight new Windows virtual machines at GitHub, one for each check and build. Each machine is deleted afterwards.
 
 **Behaviour.** With an ordinary window underneath, it checks that the pet:
 
@@ -37,11 +37,20 @@ Every push to `main` starts two new Windows virtual machines at GitHub. Each bui
 - uses at most 100 ms of processor time in 3 idle seconds, and keeps responding
 - closes when asked, with exit code 0
 
-It also saves a screenshot. Open the run in the Actions tab and download `desktop`.
+**Tray.** With real clicks on the real taskbar, it checks that:
 
-**Emergency exit.** It freezes the main thread, confirms the program has stopped responding, and checks that it still ends itself after about 60 seconds.
+- right-clicking the icon opens the menu, and clicking elsewhere closes it
+- a second copy leaves at once, with exit code 3, and the first one stays
+- the icon comes back after the taskbar crashes
+- Quit ends the program and leaves no icon behind
 
-`tools/smoke.ps1` does the checking. It refuses to run on a normal PC unless given `-OnThisPc`, because it moves the mouse and types.
+**Stays.** It leaves the pet alone for 70 seconds, 20 of them with the menu open. The watchdog must not end a healthy raccoon.
+
+**Frozen.** It freezes the main thread and confirms the program has stopped responding. The watchdog must end it within about 15 seconds.
+
+Behaviour and Tray also save a screenshot. Open the run in the Actions tab and download one of the `desktop` files.
+
+`tools/smoke.ps1` does the checking. It refuses to run on a normal PC unless given `-OnThisPc`, because it moves the mouse and types. Tray and Stays change taskbar settings, so they refuse even then.
 
 ## What the sandbox cannot tell us
 

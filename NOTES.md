@@ -119,7 +119,7 @@ nextPixel:
     jl      nextPixel           ; not there yet, so go round again
 ```
 
-**A second thread.** The emergency exit runs alongside the rest of the program. It has its own registers and its own stack, so nothing the main thread does can disturb it.
+**A second thread.** The emergency exit runs alongside the rest of the program. It has its own registers and its own stack, so nothing the main thread does can disturb it. (In milestone 1c a watchdog takes its place.)
 
 **New instructions:**
 
@@ -143,3 +143,42 @@ Windows expects each colour to be multiplied by its alpha already. This is calle
 ### Your turn
 
 Look for `YOUR TURN` in `src/window.asm`. Make the square half see-through, first the wrong way and then the right way.
+
+## Milestone 1c: a way out
+
+Code: [src/tray.asm](src/tray.asm) and [src/main.asm](src/main.asm). Walkthroughs: [docs/tray.md](docs/tray.md) and [docs/main.md](docs/main.md).
+
+### What is new
+
+**Registers that survive a call.** A function may overwrite `rcx`, `rdx` and a few others, so anything kept there is lost after a `call`. Others, such as `rbx`, must be handed back unchanged. That makes `rbx` a safe place to keep something, but the rule applies to us as well: save the old value first, and restore it at the end.
+
+```asm
+    push    rbx                 ; save the old value on the stack
+    ; ... use rbx freely ...
+    pop     rbx                 ; put it back
+    ret
+```
+
+**New instructions:**
+
+| Instruction | Meaning |
+|---|---|
+| `push rbx` | Move `rsp` down by 8 and store `rbx` there |
+| `pop rbx` | Load `rbx` from there and move `rsp` back up |
+| `jne label` | Jump if the two numbers compared were different |
+
+**A mutex.** An object with a name that every program can see. The first copy creates it. The second finds it already there and leaves.
+
+**Text in a register.** "Raxcoon" and its zero byte are exactly 8 bytes, so one `mov` copies the whole word. To the processor, text is only more numbers.
+
+### Why 60h and not 68h?
+
+In milestone 1a the same call to `CreateWindowExA` needed `68h`, and the last 8 were only there for alignment. Now `push rbx` moves `rsp` by 8 first and does that job, so `60h` is enough.
+
+### The bug we avoided
+
+When the taskbar crashes, it forgets every icon. Ours holds the only Quit, so losing it would leave a raccoon that cannot be asked to leave. Windows announces the new taskbar with a message, and we add the icon again when it arrives. The sandbox crashes the taskbar on purpose to check.
+
+### Your turn
+
+Look for `YOUR TURN` in `src/tray.asm`. Teach the raccoon to nap.

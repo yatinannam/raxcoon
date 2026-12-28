@@ -1,17 +1,17 @@
 # Graph Report - raxcoon  (2026-12-28)
 
 ## Corpus Check
-- 11 files · ~8,628 words
+- 12 files · ~10,728 words
 - Verdict: corpus is large enough that graph structure adds value.
-- Unclassified: 6 file(s) not represented in the graph (top: (none) 2, .asm 2, .manifest 1)
+- Unclassified: 7 file(s) not represented in the graph (top: .asm 3, (none) 2, .manifest 1)
 
 ## Summary
-- 126 nodes · 141 edges · 14 communities (13 shown, 1 thin omitted)
+- 147 nodes · 192 edges · 14 communities (13 shown, 1 thin omitted)
 - Extraction: 100% EXTRACTED · 0% INFERRED · 0% AMBIGUOUS
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `311b44a3`
+- Built from commit: `215c6e31`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -22,7 +22,7 @@
 - sandbox.yml
 - Raxcoon: a desktop raccoon in pure x64 assembly
 - win64.md
-- Technical decisions
+- tray.asm
 - Raxcoon
 - Milestone 0: a message box
 - build-and-run
@@ -33,14 +33,14 @@
 ## God Nodes (most connected - your core abstractions)
 1. `Raxcoon: a desktop game in pure x64 assembly` - 12 edges
 2. `Milestones` - 12 edges
-3. `Technical decisions` - 8 edges
-4. `Raxcoon` - 8 edges
-5. `build-and-run` - 7 edges
-6. `steps` - 6 edges
-7. `with` - 6 edges
-8. `Milestone 0: a message box` - 6 edges
-9. `Start-Pet()` - 5 edges
-10. `Test-Behaviour()` - 5 edges
+3. `Test-Tray()` - 11 edges
+4. `Wait-Briefly()` - 8 edges
+5. `Test-Stays()` - 8 edges
+6. `Technical decisions` - 8 edges
+7. `Raxcoon` - 8 edges
+8. `build-and-run` - 7 edges
+9. `Assert()` - 7 edges
+10. `Wait-Until()` - 7 edges
 
 ## Surprising Connections (you probably didn't know these)
 - None detected - all connections are within the same source files.
@@ -67,40 +67,40 @@ Cohesion: 0.22
 Nodes (8): jobs, name, on, push, workflow_dispatch, permissions, contents, branches
 
 ### Community 5 - "Raxcoon: a desktop raccoon in pure x64 assembly"
-Cohesion: 0.18
-Nodes (10): How to work with me, Layout, Prior art, Raxcoon: a desktop game in pure x64 assembly, Rules, Safety, Status, Testing (+2 more)
+Cohesion: 0.11
+Nodes (18): Brain, Finding surfaces, How to work with me, Layout, Physics, Prior art, Raxcoon: a desktop game in pure x64 assembly, Rules (+10 more)
 
 ### Community 6 - "win64.md"
 Cohesion: 0.33
 Nodes (6): Adding a Windows function, LOADARG, Structures, Traps, win64.inc, WINCALL
 
-### Community 7 - "Technical decisions"
-Cohesion: 0.25
-Nodes (8): Brain, Finding surfaces, Physics, Sprites, Technical decisions, Timing, Window, x64 calling convention
+### Community 7 - "tray.asm"
+Cohesion: 0.40
+Nodes (5): createTray, removeTray, showMenu, tray.asm, trayProc
 
 ### Community 8 - "Raxcoon"
 Cohesion: 0.25
 Nodes (8): Build it, House rules, If your antivirus growls, Look around, Progress, Raxcoon, The game: Trash Night, What works today
 
 ### Community 9 - "Milestone 0: a message box"
-Cohesion: 0.12
-Nodes (17): Milestone 0: a message box, Milestone 1a: a window that stays, Milestone 1b: a see-through square, mov or lea?, Notes, r8 or r8d?, The bug we avoided, The bug we avoided (+9 more)
+Cohesion: 0.09
+Nodes (22): Milestone 0: a message box, Milestone 1a: a window that stays, Milestone 1b: a see-through square, Milestone 1c: a way out, mov or lea?, Notes, r8 or r8d?, The bug we avoided (+14 more)
 
 ### Community 10 - "build-and-run"
-Cohesion: 0.18
-Nodes (11): defaults, name, runs-on, strategy, timeout-minutes, run, build-and-run, check (+3 more)
+Cohesion: 0.17
+Nodes (12): defaults, name, runs-on, strategy, timeout-minutes, run, build-and-run, build (+4 more)
 
 ### Community 11 - "smoke.ps1"
-Cohesion: 0.71
-Nodes (6): Assert(), Click-At(), Start-Pet(), Test-Behaviour(), Test-EmergencyExit(), Wait-Briefly()
+Cohesion: 0.47
+Nodes (14): Assert(), Click-At(), Get-IconRect(), Open-Menu(), Save-Desktop(), Show-Icon(), Start-Pet(), Test-Behaviour() (+6 more)
 
 ### Community 12 - "main.asm"
 Cohesion: 0.40
-Nodes (5): Data, emergencyExit, main.asm, start, The message loop
+Nodes (5): Data, main.asm, start, The message loop, watchdog
 
 ### Community 13 - "window.asm"
-Cohesion: 0.40
-Nodes (5): createMainWindow, drawSquare, paintPet, window.asm, windowProc
+Cohesion: 0.33
+Nodes (6): createMainWindow, drawSquare, openWindow, paintPet, window.asm, windowProc
 
 ## Knowledge Gaps
 - **1 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
@@ -108,11 +108,13 @@ Nodes (5): createMainWindow, drawSquare, paintPet, window.asm, windowProc
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `Raxcoon: a desktop game in pure x64 assembly` connect `Raxcoon: a desktop raccoon in pure x64 assembly` to `Milestones`, `Technical decisions`?**
-  _High betweenness centrality (0.399) - this node is a cross-community bridge._
-- **Should `Milestone 0: a message box` be split into smaller, more focused modules?**
-  _Cohesion score 0.11764705882352941 - nodes in this community are weakly interconnected._
+- **Why does `Raxcoon: a desktop game in pure x64 assembly` connect `Raxcoon: a desktop raccoon in pure x64 assembly` to `Milestones`?**
+  _High betweenness centrality (0.350) - this node is a cross-community bridge._
+- **Should `Raxcoon: a desktop raccoon in pure x64 assembly` be split into smaller, more focused modules?**
+  _Cohesion score 0.10526315789473684 - nodes in this community are weakly interconnected._
 - **Why does `build-and-run` connect `build-and-run` to `steps`, `sandbox.yml`?**
-  _High betweenness centrality (0.301) - this node is a cross-community bridge._
+  _High betweenness centrality (0.273) - this node is a cross-community bridge._
+- **Should `Milestone 0: a message box` be split into smaller, more focused modules?**
+  _Cohesion score 0.09090909090909091 - nodes in this community are weakly interconnected._
 - **Why does `jobs` connect `sandbox.yml` to `build-and-run`?**
-  _High betweenness centrality (0.292) - this node is a cross-community bridge._
+  _High betweenness centrality (0.267) - this node is a cross-community bridge._

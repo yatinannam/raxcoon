@@ -1,12 +1,12 @@
 # win64.inc
 
-Source: [src/win64.inc](../src/win64.inc). Used by [main.asm](main.md) and [window.asm](window.md).
+Source: [src/win64.inc](../src/win64.inc). Used by [main.asm](main.md), [window.asm](window.md) and [tray.asm](tray.md).
 
 Constants, structures, the list of Windows functions the linker should find, and two macros. A macro is a template: the assembler replaces it with real instructions before building.
 
 ## WINCALL
 
-Calls a Windows function.
+Calls a Windows function. It works for our own procedures too, because they follow the same rules.
 
 ```asm
 WINCALL GetMessageA, ADDR nextMessage, 0, 0, 0
@@ -39,9 +39,9 @@ A helper for `WINCALL`. It picks `lea`, `xor` or `mov` for one argument.
 
 ## Structures
 
-`WNDCLASSEX`, `BITMAPINFOHEADER` and `MSG` are blocks of memory whose layout Windows defines. Every field has to sit at exactly the right distance from the start. Get one wrong and Windows reads the wrong bytes without complaining.
+`WNDCLASSEX`, `BITMAPINFOHEADER`, `NOTIFYICONDATA` and `MSG` are blocks of memory whose layout Windows defines. Every field has to sit at exactly the right distance from the start. Get one wrong and Windows reads the wrong bytes without complaining.
 
-In bytes, `WNDCLASSEX` must be 80, `BITMAPINFOHEADER` 40 and `MSG` 48.
+So the `.ERRNZ` lines check the total size of each one, and stop the build if it is wrong.
 
 ## Adding a Windows function
 

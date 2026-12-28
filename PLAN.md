@@ -51,10 +51,10 @@ Decisions, and why:
 ## Safety
 
 - The pet is an ordinary program with no administrator rights. It changes nothing on the PC until milestone 8, where "start with Windows" adds one entry for the current user, off by default.
-- Every push builds and runs the program on a new Windows virtual machine that GitHub deletes afterwards (`.github/workflows/sandbox.yml`). It also saves a screenshot of that machine's desktop.
+- Every push builds and runs the program on a new Windows virtual machine that GitHub deletes afterwards (`.github/workflows/sandbox.yml`). It also saves screenshots of that machine's desktop.
 - `build.ps1` never starts the program unless given `-Run`. `tools/smoke.ps1` refuses to run outside GitHub unless given `-OnThisPc`.
 - Windows Sandbox is not available on Windows Home. For hands-on testing away from the real desktop, use a Windows virtual machine in VirtualBox.
-- The program ends itself after 60 seconds, from a separate thread, so it works even if the rest is stuck. This emergency exit stays until the tray icon's Quit is proven to work.
+- There are always two ways out. Quit in the tray menu is the normal one. If the program gets stuck, a watchdog on a separate thread notices and ends it within about 15 seconds. If either cannot be set up, the pet never appears.
 
 ## Tools
 
@@ -248,4 +248,5 @@ Desktop pets are an old idea. The eSheep remake, for example, already falls to t
 - [x] 0. Toolchain
 - [x] 1a. Window and message loop
 - [x] 1b. Transparent square and emergency exit
-- [ ] 1c. Tray icon with Quit, and only one copy
+- [x] 1c. Tray icon with Quit, and only one copy
+- [ ] 2. Gravity

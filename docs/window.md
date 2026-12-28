@@ -1,16 +1,24 @@
 # window.asm
 
-Source: [src/window.asm](../src/window.asm). Uses [win64.inc](win64.md). Called by [main.asm](main.md).
+Source: [src/window.asm](../src/window.asm). Uses [win64.inc](win64.md). Called by [main.asm](main.md) and [tray.asm](tray.md).
 
 Our see-through window, and the picture in it. For now the picture is an orange square with its corners cut off.
+
+## openWindow
+
+- **Inputs:** `rcx` = address of its name, `rdx` = address of the procedure that answers its messages, `r8` = extra styles
+- **Output:** the window's handle in `rax`, or 0 if it failed
+- **Calls:** `GetModuleHandleA`, `LoadCursorA`, `RegisterClassExA`, `CreateWindowExA`
+
+Opening a window takes two steps. First describe a kind of window, called a class: its pointer, and which procedure answers its messages. Then open one of that kind.
+
+The window starts out hidden, with no size and no position. We use this twice: for the pet, and for the hidden window behind the tray icon.
 
 ## createMainWindow
 
 - **Inputs:** none
 - **Output:** the window's handle in `rax`, or 0 if anything failed
-- **Calls:** `GetModuleHandleA`, `LoadCursorA`, `RegisterClassExA`, `CreateWindowExA`, `paintPet`, `ShowWindow`
-
-Opening a window takes two steps. First describe a kind of window, called a class: its pointer, and which procedure answers its messages. Then open one of that kind.
+- **Calls:** `openWindow`, `paintPet`, `ShowWindow`
 
 What makes it a pet and not a normal window is the style:
 
@@ -28,7 +36,7 @@ What makes it a pet and not a normal window is the style:
 - **Output:** 0 in `eax` if anything failed
 - **Calls:** `CreateCompatibleDC`, `CreateDIBSection`, `SelectObject`, `drawSquare`, `UpdateLayeredWindow`
 
-Makes a picture in memory, draws on it, and hands it to Windows. Windows keeps a copy, so nothing needs redrawing when another window passes in front.
+Makes a picture in memory, draws on it, and hands it to Windows together with the window's position and size. Windows keeps a copy, so nothing needs redrawing when another window passes in front.
 
 Windows also uses the picture to decide who gets a click. Where a pixel is fully see-through, the click goes to the window underneath.
 

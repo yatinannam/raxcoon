@@ -1,0 +1,47 @@
+# tray.asm
+
+Source: [src/tray.asm](../src/tray.asm). Uses [win64.inc](win64.md) and `openWindow` from [window.asm](window.md). Called by [main.asm](main.md).
+
+The icon near the clock, and its menu. Quit is the way out of the program, so the rule here is: no icon, no raccoon.
+
+## createTray
+
+- **Inputs:** none
+- **Output:** 0 in `eax` if anything failed
+- **Calls:** `RegisterWindowMessageA`, `CreatePopupMenu`, `AppendMenuA`, `openWindow`, `LoadIconA`, `Shell_NotifyIconA`
+
+Builds the menu, opens a hidden window, and adds the icon.
+
+Why a second window? A menu only closes properly if its window has focus, and the pet must never take focus. So the menu belongs to a window that is never shown.
+
+## removeTray
+
+- **Inputs:** none
+- **Output:** none
+- **Calls:** `Shell_NotifyIconA`
+
+Takes the icon away. Without this it would stay until the mouse passed over it.
+
+## showMenu
+
+- **Inputs:** none
+- **Output:** none
+- **Calls:** `GetCursorPos`, `SetForegroundWindow`, `TrackPopupMenu`, `PostMessageA`, `PostQuitMessage`
+
+Opens the menu at the mouse and waits for a choice. Quit asks the loop in [main.asm](main.md) to stop.
+
+## trayProc
+
+- **Inputs:** `rcx` = window handle, `edx` = message, `r8` and `r9` = details
+- **Output:** the answer in `rax`, usually 0
+- **Calls:** `showMenu`, `Shell_NotifyIconA`, `PostQuitMessage`, `DefWindowProcA`
+
+Windows calls this for every message sent to the hidden window. It handles three:
+
+| Message | What it does |
+|---|---|
+| The icon was clicked | Open the menu |
+| The taskbar restarted | Add the icon again, or quit if that fails |
+| The hidden window is gone | Quit |
+
+The taskbar sometimes crashes and restarts. When it does, it forgets every icon. Programs that miss the message lose theirs for good, and here that would mean losing Quit.
