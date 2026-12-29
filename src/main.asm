@@ -20,7 +20,7 @@ EXTERN trayIcon:NOTIFYICONDATA
 
 CHECK_EVERY_MS  EQU 5000                ; how often the watchdog looks
 PATIENCE_MS     EQU 10000               ; how long it waits for an answer
-LOAD_CONFIG_SIZE EQU 112                ; as much of that structure as we need
+LOAD_CONFIG_SIZE EQU 148                ; Windows ignores a shorter one. We tried 112
 
 .const
 

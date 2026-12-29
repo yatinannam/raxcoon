@@ -378,3 +378,46 @@ jnz     nextRule                    ; yes, so this rule does not fit
 ### Your turn
 
 Look for `YOUR TURN` in `src/brain.asm`. Draw a wink and put it in the film. There is no code to write, and that is the point.
+
+## Milestone 5b: make some noise
+
+Code: [src/sound.asm](src/sound.asm), and the films in [src/brain.asm](src/brain.asm). Walkthrough: [docs/sound.md](docs/sound.md).
+
+### What is new
+
+**Sound is numbers.** A loudspeaker moves in and out, and a sound says where it should be, 22,050 times per second. The footsteps and the flop do not exist anywhere in the `.exe`. The program works them out when it starts, from a table of nine lines, in less time than one picture takes.
+
+**A circle without a sine.** A tone swings up and down like a weight on a wheel. Two numbers say where the weight is. Moving each by a little bit of the other sends it round:
+
+```asm
+mov     rax, r9                     ; a little bit of "up"
+imul    rax, r11
+sar     rax, 32
+sub     r8, rax                     ; comes off "across"
+```
+
+**Resources.** Recordings are not code, so they do not go through the assembler. `raxcoon.rc` lists them, and `rc.exe` packs them into the `.exe` next to the manifest. Windows finds them by number.
+
+**Films with sound.** One spare byte in each picture of a film now says which sound it makes when it appears. The feet and the footsteps cannot drift apart, because they are the same line of the table.
+
+**New instructions:**
+
+| Instruction | Meaning |
+|---|---|
+| `rep movsd` | Copy 4 bytes from `rsi` to `rdi`, and repeat `ecx` times |
+| `movsxd rax, r12d` | Copy 4 bytes into 8, and keep the sign |
+| `imul r11, r11, 1223861` | Multiply by a fixed number, and choose where the result goes |
+
+### The bug we avoided
+
+**Footsteps on a victory tune.** Windows plays one sound at a time for each program, and a new one cuts off the old one. A raccoon that takes a step just after winning would have cut off its own tune. So the sounds are numbered from unimportant to important, and one comparison decides who gives way.
+
+### The hole we found
+
+**A stranger's DLL.** When a program asks for `winmm.dll`, Windows looks next to the `.exe` first. Our tests use that on purpose: they put a `winmm.dll` there that only listens. But anybody could do the same in a downloads folder, with a worse one. Another DLL we use, `dwmapi.dll`, is open to the same trick, so the hole had been there since milestone 3. Now a small structure in `main.asm` tells Windows to look only in its own folder. The tests got a separate raccoon that is still allowed to be fooled.
+
+The first version of that did nothing at all. The setting was in the `.exe`, and Microsoft's own tool showed it. But the structure was 112 bytes long, and Windows quietly ignores it below 148. We only know because the sandbox left a strange `winmm.dll` lying around and watched the raccoon pick it up. A lock is not finished until somebody has rattled the door.
+
+### Your turn
+
+Look for `YOUR TURN` in `src/sound.asm`. Two instructions turn the raccoon into a bear.

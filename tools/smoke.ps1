@@ -188,7 +188,9 @@ public static class Native {
 
     // What the pet looked like from some moment on. Name is "?" if it matched no
     // drawing.
-    public class Sight { public double Time; public string Name; public bool Left; public int X, Feet; public System.Drawing.Bitmap Picture; }
+    // Settled is where the feet were the last time we saw this picture, and Late
+    // is how many seconds after the first time they got there.
+    public class Sight { public double Time, Late; public string Name; public bool Left; public int X, Feet, Settled; public System.Drawing.Bitmap Picture; }
 
     // Which drawing is on the screen where the pet is?
     public static Sight Look(IntPtr pet, Drawing[] drawings) {
@@ -241,8 +243,11 @@ public static class Native {
             var sight = Look(pet, drawings);
             sight.Time = clock.Elapsed.TotalSeconds;
             var last = seen.Count > 0 ? seen[seen.Count - 1] : null;
-            if (last == null || last.Name != sight.Name || last.Left != sight.Left) seen.Add(sight);
-            else sight.Picture.Dispose();
+            if (last == null || last.Name != sight.Name || last.Left != sight.Left) { sight.Settled = sight.Feet; seen.Add(sight); }
+            else {
+                if (last.Settled != sight.Feet) { last.Settled = sight.Feet; last.Late = sight.Time - last.Time; }
+                sight.Picture.Dispose();
+            }
             System.Threading.Thread.Sleep(1);
         }
         return seen.ToArray();
@@ -956,7 +961,9 @@ function Test-Poses($Path) {
         }
         Assert ($resting[-1].Name -ne '?') 'It matches none of the drawings.'
         $known = @($resting | Where-Object { $_.Name -ne '?' })
-        $odd = @($known | Where-Object { $_.Feet -ne $floor -or $_.Left } | ForEach-Object { '{0} at {1:N2} seconds, feet at {2}, turned {3}' -f $_.Name, $_.Time, $_.Feet, $_.Left })
+        # Windows can show a new picture just before it moves the window there. So
+        # the feet may be late, but only for one look.
+        $odd = @($known | Where-Object { $_.Settled -ne $floor -or $_.Late -gt 0.1 -or $_.Left } | ForEach-Object { '{0} at {1:N2} seconds, feet at {2}, then at {3} after {4:N3} seconds, turned {5}' -f $_.Name, $_.Time, $_.Feet, $_.Settled, $_.Late, $_.Left })
         Assert ($odd.Count -eq 0) "Its feet left the floor at $floor, or it turned around: $($odd -join '; ')."
         foreach ($name in 'idle', 'blink', 'glance') { Assert ($name -in $known.Name) "It never did this: $name." }
         Assert (@($known | Where-Object { $_.Name -notin 'land', 'idle', 'blink', 'glance' }).Count -eq 0) 'It did something else while standing around.'
