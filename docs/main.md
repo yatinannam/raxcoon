@@ -1,6 +1,6 @@
 # main.asm
 
-Source: [src/main.asm](../src/main.asm). Uses [win64.inc](win64.md), [clock.asm](clock.md), [physics.asm](physics.md), [window.asm](window.md) and [tray.asm](tray.md). Built by [build.ps1](build.md).
+Source: [src/main.asm](../src/main.asm). Uses [win64.inc](win64.md), [clock.asm](clock.md), [physics.asm](physics.md), [box.asm](box.md), [window.asm](window.md) and [tray.asm](tray.md). Built by [build.ps1](build.md).
 
 The program begins here, and spends its whole life in the loop below.
 
@@ -16,13 +16,13 @@ The first instruction Windows runs. There is no `main()` and no C runtime.
 
 - **Inputs:** none
 - **Output:** never returns. See the exit codes below
-- **Calls:** `CreateMutexA`, `GetLastError`, `createTray` and `removeTray` in [tray.asm](tray.md), `CreateThread`, `startClock` and `resetClock` in [clock.asm](clock.md), `startPhysics` and `updatePet` in [physics.asm](physics.md), `createMainWindow` in [window.asm](window.md), `PeekMessageA`, `DispatchMessageA`, `MsgWaitForMultipleObjectsEx`, `ExitProcess`
+- **Calls:** `CreateMutexA`, `GetLastError`, `createTray` and `removeTray` in [tray.asm](tray.md), `CreateThread`, `startClock` and `resetClock` in [clock.asm](clock.md), `startPhysics` and `updateWorld` in [physics.asm](physics.md), `createBox` in [box.asm](box.md), `createPet` in [window.asm](window.md), `PeekMessageA`, `DispatchMessageA`, `MsgWaitForMultipleObjectsEx`, `ExitProcess`
 
 What happens, in order:
 
 1. Check that no other raccoon is running. If one is, leave quietly.
 2. Set up the ways out: the tray icon with Quit, then the watchdog. If either fails, stop here.
-3. Start the clock, find the floor, and show the pet.
+3. Start the clock, find the floor, prepare the box, and show the raccoon.
 4. Run the main loop until it is time to quit.
 5. Take the icon away and exit.
 
@@ -39,12 +39,12 @@ What happens, in order:
 any messages waiting?     PeekMessageA
   WM_QUIT?  leave
   others?   hand them to their window with DispatchMessageA, and look again
-take the steps that are due, and move the pet     updatePet
+take the steps that are due, and move things      updateWorld
 sleep until the timer or a message                MsgWaitForMultipleObjectsEx
 go round again
 ```
 
-Up to milestone 1 the loop only had to wait for messages. Now it waits for two things at once: a message, or the moment the next step is due. A resting pet sets no timer, so then only a message wakes the program.
+Up to milestone 1 the loop only had to wait for messages. Now it waits for two things at once: a message, or the moment the next step is due. When everything is still, the next step that matters is a whole second away.
 
 ## watchdog
 

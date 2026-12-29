@@ -40,7 +40,7 @@ A helper for `WINCALL`. It picks `lea`, `xor` or `mov` for one argument.
 
 ## Structures
 
-`WNDCLASSEX`, `BITMAPINFOHEADER`, `NOTIFYICONDATA`, `MONITORINFO` and `MSG` are blocks of memory whose layout Windows defines. Every field has to sit at exactly the right distance from the start. Get one wrong and Windows reads the wrong bytes without complaining.
+`WNDCLASSEX`, `BITMAPINFOHEADER`, `NOTIFYICONDATA`, `MONITORINFO`, `WINDOWINFO` and `MSG` are blocks of memory whose layout Windows defines. Every field has to sit at exactly the right distance from the start. Get one wrong and Windows reads the wrong bytes without complaining.
 
 So the `.ERRNZ` lines check the total size of each one, and stop the build if it is wrong.
 

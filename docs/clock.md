@@ -30,10 +30,10 @@ Divides the time since the last step by the length of a step. Whatever is left o
 
 If more than a tenth of a second was missed, it gives up on catching up and returns 1. This happens after the computer wakes from sleep, or after the tray menu was open. Without it, the pet would make one giant leap.
 
-## wakeNextStep
+## wakeAfter
 
-- **Inputs:** none
+- **Inputs:** `ecx` = a number of steps
 - **Output:** none
 - **Calls:** `QueryPerformanceCounter`, `SetWaitableTimer`
 
-Sets the timer for the exact moment the next step is due.
+Sets the timer for the exact moment when that many steps are due. While something moves, that is 1. When all is still, it is 60, a whole second.

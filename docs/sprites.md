@@ -1,6 +1,6 @@
 # sprites.asm
 
-Source: [src/sprites.asm](../src/sprites.asm). Drawings: [sprites/idle.txt](../sprites/idle.txt) and [sprites/palette.txt](../sprites/palette.txt). Converter: [tools/sprites.ps1](../tools/sprites.ps1). Called by [window.asm](window.md).
+Source: [src/sprites.asm](../src/sprites.asm). Drawings: [sprites/idle.txt](../sprites/idle.txt), [sprites/box.txt](../sprites/box.txt) and [sprites/palette.txt](../sprites/palette.txt). Converter: [tools/sprites.ps1](../tools/sprites.ps1). Called by [window.asm](window.md).
 
 ![The raccoon, enlarged](raccoon.png)
 
@@ -17,6 +17,8 @@ Edit `sprites/idle.txt` in any text editor. To see an enlarged picture without s
 ```powershell
 .\tools\sprites.ps1 -Picture $env:TEMP\raccoon.png
 ```
+
+For the box, add `-Name box`.
 
 A wrong letter or a row of the wrong length stops the build, and the message says which row.
 

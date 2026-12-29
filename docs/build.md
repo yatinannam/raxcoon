@@ -20,7 +20,7 @@ Output goes to `%LOCALAPPDATA%\raxcoon\build`. The project may live in a synced 
 
 ## The self-test
 
-`build.ps1 -Test` also builds a second program from the same code, with [tests/selftest.asm](../tests/selftest.asm) in place of `main.asm`. It runs [the physics](physics.md) on made-up numbers: a fall at 10,000 pixels per step, a floor that rises, positions above the top of the screen. It also draws a tiny test sprite into memory and checks the corners. It opens no window. If a check fails, the build says which one.
+`build.ps1 -Test` also builds a second program from the same code, with [tests/selftest.asm](../tests/selftest.asm) in place of `main.asm`. It runs [the physics](physics.md) on made-up numbers: a fall at 10,000 pixels per step, a floor that rises, positions above the top of the screen. It makes up windows too, and checks landing on them, riding on them, falling off them, and what happens when there are too many. It also draws a tiny test sprite into memory and checks the corners. It opens no window. If a check fails, the build says which one.
 
 It is a separate program so that no test code ends up inside the raccoon.
 
@@ -34,7 +34,7 @@ It protects against mistakes. It would not stop code written to hide, which is w
 
 ## The sandbox
 
-Every push to `main` starts ten new Windows virtual machines at GitHub, one for each check and build. Each one runs the self-test first. Each machine is deleted afterwards.
+Every push to `main` starts fourteen new Windows virtual machines at GitHub, one for each check and build. Each one runs the self-test first. Each machine is deleted afterwards.
 
 **Behaviour.** With an ordinary window underneath, it checks that the pet:
 
@@ -47,6 +47,17 @@ Every push to `main` starts ten new Windows virtual machines at GitHub, one for 
 
 **Gravity.** It records a fall and works out the gravity from it, which must be within 5% of 2,250 pixels per second every second. It checks that the pet moves at least 50 times a second, lands exactly on the taskbar, and then lies still. Then it docks a bar above the taskbar, which raises the floor, and takes it away again. The pet must follow both times.
 
+**Windows.** It opens an ordinary window and checks that the raccoon:
+
+- stands exactly on its visible edge, without moving
+- uses at most 3% of one processor core while standing there
+- rides along when the window is dragged, and catches up within 20 ms on average
+- stops at the side of the screen when the window goes further
+- falls when the window is closed, minimised, maximised, hidden, covered or pulled away
+- ignores an edge that is hidden behind another window
+
+**Box.** With every window minimised, it checks that the box drops in and matches [its drawing](box.md). Then it drags the box with real mouse movements. The raccoon must hop on when the box is pushed into it, ride up and down, and fall when the box is pulled away. Focus must not change. Last, the box must leave a few seconds after a window opens, and come back when it closes.
+
 **Tray.** With real clicks on the real taskbar, it checks that:
 
 - right-clicking the icon opens the menu, and clicking elsewhere closes it
@@ -58,9 +69,9 @@ Every push to `main` starts ten new Windows virtual machines at GitHub, one for 
 
 **Frozen.** It freezes the main thread and confirms the program has stopped responding. The watchdog must end it within about 15 seconds.
 
-Behaviour, Gravity and Tray also save a screenshot. Open the run in the Actions tab and download one of the `desktop` files.
+All except Stays and Frozen also save a screenshot. Open the run in the Actions tab and download one of the `desktop` files.
 
-`tools/smoke.ps1` does the checking. It refuses to run on a normal PC unless given `-OnThisPc`, because it moves the mouse and types. Gravity, Tray and Stays change desktop settings, so they refuse even then.
+`tools/smoke.ps1` does the checking. It refuses to run on a normal PC unless given `-OnThisPc`, because it moves the mouse and types. Only Behaviour and Frozen can run that way. The others change settings or minimise windows, so they refuse even then.
 
 ## What the sandbox cannot tell us
 

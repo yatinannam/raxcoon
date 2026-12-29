@@ -68,7 +68,7 @@ Code: [src/main.asm](src/main.asm) and [src/window.asm](src/window.asm). Walkthr
 
 **The message loop.** A message box does its job and leaves. A window has to stay and react. Windows sends your program messages such as "you were clicked" and "you are closing". Your program waits for one, deals with it, and waits again, until it is told to quit.
 
-**A callback.** Until now we called Windows. `windowProc` is the other way round: we give Windows its address, and Windows calls it. The arguments arrive in the same four registers we use when calling: `rcx`, `rdx`, `r8`, `r9`.
+**A callback.** Until now we called Windows. `windowProc`, now called `petProc`, is the other way round: we give Windows its address, and Windows calls it. The arguments arrive in the same four registers we use when calling: `rcx`, `rdx`, `r8`, `r9`.
 
 **New instructions:**
 
@@ -253,3 +253,50 @@ Because a program may be loaded anywhere in memory, addresses inside it are writ
 ### Your turn
 
 Look for `YOUR TURN` in `src/sprites.asm`. Make a ghost raccoon, first the wrong way and then the right way. The sandbox's Behaviour check will complain that the colours are off, because it compares every pixel with the drawing.
+
+## Milestone 3: standing on windows
+
+Code: [src/world.asm](src/world.asm), [src/physics.asm](src/physics.asm) and [src/box.asm](src/box.asm). Walkthroughs: [docs/world.md](docs/world.md), [docs/physics.md](docs/physics.md) and [docs/box.md](docs/box.md).
+
+### What is new
+
+**Structures of our own.** Until now every structure was one Windows defined. `ACTOR` is ours: a place, a speed, and what is under the feet. There are two of them, the raccoon and the box. `physicsStep` gets the address of one in `rcx` and does not care which.
+
+```asm
+    mov     rbx, rcx                    ; rbx = address of an actor
+    mov     eax, [rbx].ACTOR.speed      ; read one field of it
+```
+
+The assembler turns `.speed` into a distance from the start of the structure. So this one instruction works for the raccoon, the box, and every snack still to come.
+
+**A list.** `surfaces` has room for 64 windows, one after another. To get to the next one, add the size of one. To find number 5, multiply 5 by the size and add the start.
+
+**Keeping things across a call.** Any call may destroy `rax`, `rcx`, `rdx` and `r8` to `r11`. So whatever you still need goes into `rbx`, `rsi`, `rdi` or `r12`, which every procedure has to hand back unchanged. That is why so many procedures here start with a few `push` lines and end with the matching `pop` lines in reverse.
+
+**New instructions:**
+
+| Instruction | Meaning |
+|---|---|
+| `lea esi, [rdx + rax]` | Add two registers and put the answer in a third. It reads no memory |
+| `js label` | Jump if the last answer was negative |
+| `jae` and `ja` | Like `jge` and `jg`, but for numbers that have no sign |
+| `cmovl eax, ecx` | Copy, but only if the first number compared was smaller |
+| `movsx eax, r9w` | Copy the lower 2 bytes of `r9`, and fill the rest with the sign |
+
+### One comparison for two limits
+
+The raccoon falls off if a window moves more than 100 pixels in a step, in either direction. That sounds like two comparisons, "below -100" and "above 100". Add 100 first, and the good range becomes 0 to 200. Now compare without signs: a negative number has its highest bit set, so without a sign it looks enormous. One `ja` catches both ends.
+
+### The bugs we hit
+
+**Landing on thin air.** The list of windows is made 10 times per second while the raccoon stands on one. Suppose the window closes just after the list was made. The raccoon notices at once and lets go, but the old list still says the window is there, so it lands on it again. It would hang in the air until the next list. Now it waits one step before falling, and falling always starts with a fresh list.
+
+**Grabbing the box in the wrong place.** The first version asked for the mouse position when it handled the click. By then a fast hand has moved on, and the box ended up 8 pixels off. The message itself says where the click was, so now we use that. The sandbox found this one, by dragging the box and measuring where it went.
+
+Both are the same mistake: facts from two different moments, used as if they belonged together. When something looks impossible, ask how old each piece of information is.
+
+### Your turn
+
+Look for `YOUR TURN` in `src/box.asm`. Send the box away with a right click, then watch what happens when there is still nowhere to stand. This one is safe to push. The sandbox never right-clicks the box.
+
+The bounce exercise from milestone 2 is still in `src/physics.asm`. It now makes the box bounce too.

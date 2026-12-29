@@ -1,8 +1,8 @@
 # window.asm
 
-Source: [src/window.asm](../src/window.asm). Uses [win64.inc](win64.md), [physics.asm](physics.md) and [sprites.asm](sprites.md). Called by [main.asm](main.md), [physics.asm](physics.md) and [tray.asm](tray.md).
+Source: [src/window.asm](../src/window.asm). Uses [win64.inc](win64.md), [physics.asm](physics.md) and [sprites.asm](sprites.md). Called by [main.asm](main.md), [physics.asm](physics.md), [box.asm](box.md) and [tray.asm](tray.md).
 
-Our see-through window, and the picture in it.
+Our see-through windows, and the pictures in them.
 
 ## openWindow
 
@@ -12,15 +12,23 @@ Our see-through window, and the picture in it.
 
 Opening a window takes two steps. First describe a kind of window, called a class: its pointer, and which procedure answers its messages. Then open one of that kind.
 
-The window starts out hidden, with no size and no position. We use this twice: for the pet, and for the hidden window behind the tray icon.
+The window starts out hidden, with no size and no position. We use this three times: for the raccoon, for the box, and for the hidden window behind the tray icon. The first two get a size and a picture from `createActor`.
 
-## createMainWindow
+## createPet
 
 - **Inputs:** none
-- **Output:** the window's handle in `rax`, or 0 if anything failed
-- **Calls:** `openWindow`, `paintPet`, `ShowWindow`
+- **Output:** 0 in `rax` if it failed
+- **Calls:** `createActor`, `ShowWindow`
 
-What makes it a pet and not a normal window is the style:
+Opens the raccoon's window and shows it, without taking focus.
+
+## createActor
+
+- **Inputs:** `rcx` = the actor it belongs to, `rdx` = address of its name, `r8` = address of the procedure that answers its messages, `r9` = address of the sprite
+- **Output:** 0 in `rax` if anything failed
+- **Calls:** `openWindow`, `CreateCompatibleDC`, `CreateDIBSection`, `SelectObject`, `drawSprite` in [sprites.asm](sprites.md), `UpdateLayeredWindow`
+
+Opens a window for the raccoon or [the box](box.md), and paints a sprite in it. What makes these different from normal windows is the style:
 
 | Style | Effect |
 |---|---|
@@ -30,25 +38,19 @@ What makes it a pet and not a normal window is the style:
 | `WS_EX_TOOLWINDOW` | No taskbar button, and not in Alt+Tab |
 | `WS_EX_NOACTIVATE` | Clicking it does not take focus from what you are typing in |
 
-## paintPet
-
-- **Inputs:** `mainWindow`
-- **Output:** 0 in `eax` if anything failed
-- **Calls:** `CreateCompatibleDC`, `CreateDIBSection`, `SelectObject`, `drawSprite` in [sprites.asm](sprites.md), `UpdateLayeredWindow`
-
-Makes a picture in memory, draws on it, and hands it to Windows together with the window's position and size. Windows keeps a copy, so nothing needs redrawing when another window passes in front.
+It makes a picture in memory, draws on it, and hands it to Windows together with the window's position and size. Windows keeps a copy, so nothing needs redrawing when another window passes in front.
 
 Windows also uses the picture to decide who gets a click. Where a pixel is fully see-through, the click goes to the window underneath.
 
-## movePet
+## moveActor
 
-- **Inputs:** `ecx` = left, `edx` = top
+- **Inputs:** `rcx` = an actor
 - **Output:** none
 - **Calls:** `UpdateLayeredWindow`
 
-Moves the window. If it is there already, it does nothing. The picture stays the same, so Windows only needs the new position.
+Moves the actor's window to where the actor is. If it is there already, it does nothing. The picture stays the same, so Windows only needs the new position.
 
-## windowProc
+## petProc
 
 - **Inputs:** `rcx` = window handle, `edx` = message, `r8` and `r9` = details
 - **Output:** the answer in `rax`, usually 0

@@ -79,9 +79,10 @@ raxcoon/
     brain.asm          state machine
     sprites.asm        frame lookup, scaling, flipping
     tray.asm           tray icon and menu
-    game.asm           rounds, snacks, boxes, bin, timer and score
+    box.asm            the cardboard box, and dragging it
+    game.asm           rounds, snacks, bin, timer and score
     win64.inc          constants, structures, macros
-    pet.inc            facts about the pet that several files need
+    pet.inc            facts about the raccoon and box that several files need
     raxcoon.rc         version info, icon, manifest
     raxcoon.manifest   PerMonitorV2 DPI awareness, asInvoker
     allowed-imports.txt  the only Windows functions the program may use
@@ -128,11 +129,11 @@ This is the most common source of crashes. Follow it everywhere.
 
 ### Finding surfaces
 
-- Call `EnumWindows` about 10 times per second. It lists top-level windows from front to back.
+- Call `EnumWindows` on every step while something falls, about 10 times per second while standing on a window, and once per second when all is still. It lists top-level windows from front to back.
 - Check the one window under the pet's feet on every physics step. At 10 times per second the pet would trail up to 100 ms behind a dragged window.
 - Skip windows that are hidden, minimised, cloaked (`DWMWA_CLOAKED`), tool windows, tiny, or our own.
 - Get visible bounds from `DWMWA_EXTENDED_FRAME_BOUNDS`. `GetWindowRect` includes invisible borders and makes the pet float.
-- Each window's top edge is a platform. Cut away the parts hidden by windows in front of it.
+- Each window's top edge is a platform. The question is always about one point, the middle of the feet, so check whether a window in front covers that point. There is no need to cut edges into pieces.
 - Ignore edges with too little room above them, such as maximised windows.
 - The floor is the bottom of the monitor's work area, so the pet stands on the taskbar.
 - Use fixed-size tables with bounds checks. No heap allocation in the main loop.
@@ -186,7 +187,7 @@ The raccoon lands on Notepad's top edge, rides along when Notepad is dragged, an
 
 Done when: it sits exactly on the visible edge, and never stands on an edge hidden behind another window.
 
-Then add one cardboard box: a small window of our own that the player can drag and the raccoon can stand on.
+Then add one cardboard box: a small window of our own that the player can drag and the raccoon can stand on. It comes when no window is open. When it is pushed into the raccoon, the raccoon hops on, because until milestone 4 it cannot walk there.
 
 ### 4. A rough round
 
@@ -253,3 +254,4 @@ Desktop pets are an old idea. The eSheep remake, for example, already falls to t
 - [x] 1c. Tray icon with Quit, and only one copy
 - [x] 2. Gravity
 - [x] 2b. One still raccoon in place of the square
+- [x] 3. Stand on windows, and a cardboard box

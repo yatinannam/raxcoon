@@ -1,28 +1,63 @@
 # physics.asm
 
-Source: [src/physics.asm](../src/physics.asm). Uses [win64.inc](win64.md), [clock.asm](clock.md) and [window.asm](window.md). Called by [main.asm](main.md).
+Source: [src/physics.asm](../src/physics.asm). Uses [win64.inc](win64.md), [clock.asm](clock.md), [world.asm](world.md), [box.asm](box.md) and [window.asm](window.md). Called by [main.asm](main.md).
 
-Gravity, and the floor.
+Gravity, landing, and riding on windows.
+
+## Actors
+
+The raccoon and [the box](box.md) follow the same rules, so everything here works on an `ACTOR`, defined in [src/pet.inc](../src/pet.inc). It holds a place, a speed, and the window under its feet. `rcx` says which actor is meant.
 
 ## Fixed point
 
-The pet often moves by less than a pixel per step, but the registers used here only hold whole numbers. So positions and speeds count in 65536ths of a pixel. `65536` means one pixel, and `0A000h`, which is 40960, means 0.625 of a pixel.
+An actor often moves by less than a pixel per step, but the registers used here only hold whole numbers. So heights and speeds count in 65536ths of a pixel. `65536` means one pixel, and `0A000h`, which is 40960, means 0.625 of a pixel.
 
 To get whole pixels back, shift right by 16 bits.
 
 ## physicsStep
 
-- **Inputs:** `petY`, `petSpeed`, `floorY`
-- **Output:** `petY`, `petSpeed`, `petResting`
-- **Calls:** nothing
+- **Inputs:** `rcx` = an actor, plus `floorY` and the list of windows
+- **Output:** the actor
+- **Calls:** `findSurface` in [world.asm](world.md)
 
-One step, a 60th of a second:
+One step of falling, a 60th of a second:
 
 1. Add gravity to the speed.
-2. Add the speed to the position.
-3. At or below the floor? Then stand exactly on it, stop, and rest.
+2. Add the speed to the height.
+3. Did the feet pass the edge of a window on the way? Then stand on it.
+4. If not, are they at or below the floor? Then stand on that.
 
-It never touches the screen, so [the self-test](build.md) can check it with made-up numbers.
+It never touches the screen, so [the self-test](build.md) can check it with made-up windows.
+
+## followSurface
+
+- **Inputs:** `rcx` = an actor standing on a window, `rdx` = where that window is now, or 0 if it is gone
+- **Output:** the actor
+- **Calls:** `keepOnScreen`
+
+Moves the actor along with the window. It falls off if the window:
+
+- is gone, or has no room left above it
+- moved more than 100 pixels in one step
+- is no longer under its feet
+
+If only one side of the window moved, the window was resized, and the actor stays where it is.
+
+## keepOnScreen
+
+- **Inputs:** `rcx` = an actor
+- **Output:** the actor
+- **Calls:** nothing
+
+Stops at the left and right edges of the main screen. A window dragged off the side slides on below the raccoon.
+
+## hopOnBox
+
+- **Inputs:** none
+- **Output:** the raccoon
+- **Calls:** `lookAt` in [world.asm](world.md)
+
+If the box gets pushed into the raccoon, the raccoon hops onto the middle of it.
 
 ## findFloor
 
@@ -40,20 +75,34 @@ Asks for the part of the main screen that the taskbar leaves free. Its bottom ed
 - **Output:** 0 in `eax` if it failed
 - **Calls:** `findFloor`
 
-Puts the pet just above the top of the screen, so that it falls into view.
+Puts the raccoon just above the top of the screen, so that it falls into view.
 
 ## floorChanged
 
 - **Inputs:** none
 - **Output:** none
-- **Calls:** `findFloor`, `resetClock`
+- **Calls:** `findFloor`, `keepOnScreen`
 
-Called when Windows says that a setting or the screen changed. The taskbar may have moved, so look again and wake the pet up.
+Called when Windows says that a setting or the screen changed. The taskbar may have moved, so look again, and wake up whoever was standing on it.
 
-## updatePet
+## updateActor
+
+- **Inputs:** `rcx` = an actor, `edx` = steps to take, `r8d` = 1 if the list of windows is fresh
+- **Output:** the actor
+- **Calls:** `findEntry`, `lookAt` and `isCovered` in [world.asm](world.md), `followSurface`, `physicsStep`, `moveActor`
+
+Lets one actor ride or fall, and then moves its window.
+
+## updateWorld
 
 - **Inputs:** none
 - **Output:** none
-- **Calls:** `stepsDue`, `physicsStep`, `movePet`, `wakeNextStep`
+- **Calls:** `stepsDue`, `scanWindows`, `tidyBox`, `carryBox`, `updateActor`, `hopOnBox`, `moveActor`, `wakeAfter`
 
-Takes the steps that are due and moves the window. While the pet rests it does nothing and sets no timer, so the program sleeps.
+Brings everything up to date, then decides when to wake up again. The less there is to do, the less it does:
+
+| What is going on | Looks for windows | Wakes up |
+|---|---|---|
+| Something is falling, or you hold the box | Every step | Every step |
+| Something stands on a window | 10 times per second | Every step, to check that one window |
+| Everything is still on the floor | Once per second | Once per second |

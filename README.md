@@ -28,9 +28,13 @@ Between rounds it lives on your desktop, chases your cursor, and naps when you l
 
 ## What works today
 
-A raccoon falls out of the sky, lands on your taskbar, and sits there with its paws together, up to something. It obeys gravity at exactly 60 steps per second, on any screen. You can click straight through the gaps around it, even the one between its tail and its head. It stays until you right-click its icon near the clock and choose Quit. If you cannot find the icon, look behind the small arrow. Raccoons like it there.
+A raccoon falls out of the sky, lands on the first window it meets, and sits on the edge with its paws together, up to something. Drag the window and the raccoon rides along. Close it, minimise it or yank it away, and down goes the raccoon, onto the next window or the taskbar.
 
-That is all it does so far. It cannot walk yet, and it does not blink. But the whole program, raccoon included, is 8,192 bytes. The picture at the top of this page is 6,591, and it cannot even fall. The target for the finished game is under 20 KB, with no libraries beyond what ships with Windows.
+No windows open? Then a cardboard box drops in. You can drag it. Push it into the raccoon and the raccoon hops on, because it is a box. Lift it and you have an elevator. Open a window and the box sees itself out after a few seconds.
+
+The raccoon obeys gravity at exactly 60 steps per second, on any screen. You can click straight through the gaps around it, even the one between its tail and its head. It stays until you right-click its icon near the clock and choose Quit. If you cannot find the icon, look behind the small arrow. Raccoons like it there.
+
+It cannot walk yet, and it does not blink. It only knows about your main screen. But the whole program, raccoon and box included, is 11,264 bytes. The picture at the top of this page is 6,591, and it cannot even fall. The target for the finished game is under 20 KB, with no libraries beyond what ships with Windows.
 
 ## House rules
 
@@ -38,7 +42,7 @@ A raccoon in your house should have rules. These ones are for the raccoon.
 
 - **It never moves, resizes or closes your windows.** Only you do.
 - **It does not go online.** It has no network code.
-- **It does not read your screen.** It will know where your windows are, never what they say.
+- **It does not read your screen.** It knows where your windows are, never what they are called or what they say.
 - **It does not watch your typing.** No keyboard or mouse hooks.
 - **It leaves when asked.** If it ever freezes and cannot hear you, a watchdog shows it out within about 15 seconds. Yes, the raccoon has a dog.
 - **One raccoon at a time.** A second one sees the first, and backs out of the door.
@@ -72,6 +76,8 @@ Tiny unsigned programs written in assembly are unusual, and antivirus software i
 - [docs/main.md](docs/main.md): how the program starts, the loop it lives in, and the watchdog
 - [docs/clock.md](docs/clock.md): how time becomes steps
 - [docs/physics.md](docs/physics.md): gravity, and the floor
+- [docs/world.md](docs/world.md): how it finds windows to stand on
+- [docs/box.md](docs/box.md): the cardboard box
 - [docs/window.md](docs/window.md): the see-through window and the picture in it
 - [docs/sprites.md](docs/sprites.md): how a text file becomes a raccoon, and how to redraw it
 - [docs/tray.md](docs/tray.md): the icon near the clock, and the way out
@@ -87,7 +93,8 @@ Tiny unsigned programs written in assembly are unusual, and antivirus software i
 - [x] Learn to leave when asked
 - [x] Discover gravity
 - [x] Look like a raccoon
-- [ ] Stand on a window
+- [x] Stand on a window
+- [x] Get a cardboard box
 - [ ] Steal one snack
 - [ ] Move like a raccoon
 - [ ] Steal many snacks
