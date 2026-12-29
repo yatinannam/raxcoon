@@ -1,6 +1,6 @@
 # window.asm
 
-Source: [src/window.asm](../src/window.asm). Uses [win64.inc](win64.md). Called by [main.asm](main.md) and [tray.asm](tray.md).
+Source: [src/window.asm](../src/window.asm). Uses [win64.inc](win64.md) and [physics.asm](physics.md). Called by [main.asm](main.md), [physics.asm](physics.md) and [tray.asm](tray.md).
 
 Our see-through window, and the picture in it. For now the picture is an orange square with its corners cut off.
 
@@ -40,6 +40,14 @@ Makes a picture in memory, draws on it, and hands it to Windows together with th
 
 Windows also uses the picture to decide who gets a click. Where a pixel is fully see-through, the click goes to the window underneath.
 
+## movePet
+
+- **Inputs:** `ecx` = left, `edx` = top
+- **Output:** none
+- **Calls:** `UpdateLayeredWindow`
+
+Moves the window. If it is there already, it does nothing. The picture stays the same, so Windows only needs the new position.
+
 ## drawSquare
 
 - **Inputs:** `rcx` = address of the first pixel
@@ -52,8 +60,8 @@ Visits all 4,096 pixels, one row at a time. For each one it adds the distance to
 
 - **Inputs:** `rcx` = window handle, `edx` = message, `r8` and `r9` = details
 - **Output:** the answer in `rax`, usually 0
-- **Calls:** `PostQuitMessage`, `DefWindowProcA`
+- **Calls:** `floorChanged` in [physics.asm](physics.md), `PostQuitMessage`, `DefWindowProcA`
 
 We never call this ourselves. Windows does, once for every message.
 
-It handles one message, `WM_DESTROY`, by asking the loop in [main.asm](main.md) to stop. Everything else goes to `DefWindowProcA`, which does what windows normally do.
+When a system setting or the screen changes, it calls `floorChanged`. On `WM_DESTROY` it asks the loop in [main.asm](main.md) to stop. Everything else goes to `DefWindowProcA`, which does what windows normally do.

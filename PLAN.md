@@ -69,22 +69,24 @@ Check what is already installed before installing anything. Tell me the download
 
 ```
 raxcoon/
-  build.ps1            build.ps1 [-Release] [-Run], and -Test once there are tests
+  build.ps1            build.ps1 [-Release] [-Run] [-Test]
   src/
     main.asm           entry point, message loop, shutdown
     window.asm         layered window and drawing
+    clock.asm          turns real time into 60 steps per second
     world.asm          finds surfaces to stand on
     physics.asm        gravity, landing, throwing
     brain.asm          state machine
     sprites.asm        frame lookup, scaling, flipping
     tray.asm           tray icon and menu
     game.asm           rounds, snacks, boxes, bin, timer and score
-    selftest.asm       tests, debug build only
     win64.inc          constants, structures, macros
+    pet.inc            facts about the pet that several files need
     raxcoon.rc         version info, icon, manifest
     raxcoon.manifest   PerMonitorV2 DPI awareness, asInvoker
     allowed-imports.txt  the only Windows functions the program may use
   sprites/*.txt        text-grid pixel art
+  tests/selftest.asm   a separate test program, see Testing
   tools/sprites.ps1    turns sprites/*.txt into src/sprites.inc
   tools/smoke.ps1      starts the program in a virtual machine and checks it
   docs/                one page per source file
@@ -233,7 +235,7 @@ Climbing window sides, stealing a dropped file icon as a pretend toy (never touc
 
 You cannot see my screen, so make the program check itself.
 
-- `raxcoon.exe --selftest` in debug builds runs without a window and returns a non-zero exit code on failure.
+- `build.ps1 -Test` builds and runs a separate program from the same code, with `tests/selftest.asm` in place of `main.asm`. It opens no window and returns a non-zero exit code on failure. This replaces the original idea of a `--selftest` switch, so that no test code ends up in the raccoon.
 - Test at least: landing at high speed, edges hidden by other windows, a window closing underfoot, a moving window, overflowing the platform table, negative monitor coordinates, and mirrored sprites.
 - Debug builds log state changes with `OutputDebugStringA`.
 - After milestones 1 to 8, give me a manual checklist of at most five steps.
@@ -249,4 +251,5 @@ Desktop pets are an old idea. The eSheep remake, for example, already falls to t
 - [x] 1a. Window and message loop
 - [x] 1b. Transparent square and emergency exit
 - [x] 1c. Tray icon with Quit, and only one copy
-- [ ] 2. Gravity
+- [x] 2. Gravity
+- [ ] 2b. One still raccoon in place of the square

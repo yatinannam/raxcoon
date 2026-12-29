@@ -32,9 +32,9 @@ Between rounds it lives on your desktop, chases your cursor, and naps when you l
 
 ## What works today
 
-An orange square floats on your desktop with its corners cut off. You can click straight through the missing corners. It stays until you right-click its icon near the clock and choose Quit. If you cannot find the icon, look behind the small arrow. Raccoons like it there.
+An orange square falls out of the sky, lands on your taskbar, and lies there. It obeys gravity at exactly 60 steps per second, on any screen. Its corners are cut off, and you can click straight through the gaps. It stays until you right-click its icon near the clock and choose Quit. If you cannot find the icon, look behind the small arrow. Raccoons like it there.
 
-The square is a stand-in. The raccoon is in its trailer. But the whole program is 6,656 bytes, which is smaller than most pictures of an orange square. The target for the finished game is under 20 KB, with no libraries beyond what ships with Windows.
+The square is a stand-in. The raccoon is in its trailer. But the whole program is 7,680 bytes, which is smaller than most pictures of an orange square. The target for the finished game is under 20 KB, with no libraries beyond what ships with Windows.
 
 ## House rules
 
@@ -53,7 +53,7 @@ New versions also spend their first night in a [throwaway virtual machine](docs/
 
 ## Build it
 
-You need Windows 10 or 11 and the free Visual Studio Build Tools with "Desktop development with C++".
+You need Windows 11, or Windows 10 from 2018 or later, and the free Visual Studio Build Tools with "Desktop development with C++".
 
 ```powershell
 .\build.ps1             # build it, start nothing
@@ -74,6 +74,8 @@ Tiny unsigned programs written in assembly are unusual, and antivirus software i
 - [PLAN.md](PLAN.md): where this is going, one milestone at a time
 - [NOTES.md](NOTES.md): what each milestone taught, for people new to assembly
 - [docs/main.md](docs/main.md): how the program starts, the loop it lives in, and the watchdog
+- [docs/clock.md](docs/clock.md): how time becomes steps
+- [docs/physics.md](docs/physics.md): gravity, and the floor
 - [docs/window.md](docs/window.md): the see-through window and the picture in it
 - [docs/tray.md](docs/tray.md): the icon near the clock, and the way out
 - [docs/win64.md](docs/win64.md): the macro that makes calling Windows bearable
@@ -86,7 +88,7 @@ Tiny unsigned programs written in assembly are unusual, and antivirus software i
 - [x] Open a window
 - [x] Become see-through, in places
 - [x] Learn to leave when asked
-- [ ] Discover gravity
+- [x] Discover gravity
 - [ ] Stand on a window
 - [ ] Steal one snack
 - [ ] Look like a raccoon

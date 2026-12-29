@@ -1,17 +1,17 @@
-# Graph Report - raxcoon  (2026-12-28)
+# Graph Report - raxcoon  (2026-12-29)
 
 ## Corpus Check
-- 12 files · ~10,728 words
+- 15 files · ~13,237 words
 - Verdict: corpus is large enough that graph structure adds value.
-- Unclassified: 7 file(s) not represented in the graph (top: .asm 3, (none) 2, .manifest 1)
+- Unclassified: 10 file(s) not represented in the graph (top: .asm 6, (none) 2, .manifest 1)
 
 ## Summary
-- 147 nodes · 192 edges · 14 communities (13 shown, 1 thin omitted)
+- 175 nodes · 237 edges · 18 communities (15 shown, 3 thin omitted)
 - Extraction: 100% EXTRACTED · 0% INFERRED · 0% AMBIGUOUS
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `215c6e31`
+- Built from commit: `c3d619f2`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -19,7 +19,7 @@
 - steps
 - Milestones
 - Building and sandboxing
-- sandbox.yml
+- physics.asm
 - Raxcoon: a desktop raccoon in pure x64 assembly
 - win64.md
 - tray.asm
@@ -29,18 +29,21 @@
 - smoke.ps1
 - main.asm
 - window.asm
+- Milestone 0: a message box
+- build.ps1
+- clock.asm
 
 ## God Nodes (most connected - your core abstractions)
-1. `Raxcoon: a desktop game in pure x64 assembly` - 12 edges
-2. `Milestones` - 12 edges
+1. `Milestones` - 12 edges
+2. `Raxcoon: a desktop game in pure x64 assembly` - 12 edges
 3. `Test-Tray()` - 11 edges
-4. `Wait-Briefly()` - 8 edges
-5. `Test-Stays()` - 8 edges
-6. `Technical decisions` - 8 edges
-7. `Raxcoon` - 8 edges
-8. `build-and-run` - 7 edges
-9. `Assert()` - 7 edges
-10. `Wait-Until()` - 7 edges
+4. `Wait-Until()` - 9 edges
+5. `Test-Behaviour()` - 9 edges
+6. `Assert()` - 8 edges
+7. `Wait-Briefly()` - 8 edges
+8. `Test-Stays()` - 8 edges
+9. `Technical decisions` - 8 edges
+10. `Raxcoon` - 8 edges
 
 ## Surprising Connections (you probably didn't know these)
 - None detected - all connections are within the same source files.
@@ -48,7 +51,7 @@
 ## Import Cycles
 - None detected.
 
-## Communities (14 total, 1 thin omitted)
+## Communities (18 total, 3 thin omitted)
 
 ### Community 1 - "steps"
 Cohesion: 0.18
@@ -59,12 +62,12 @@ Cohesion: 0.17
 Nodes (12): 0. Toolchain, 1. A square on the desktop, 2. Gravity, 3. Land on windows, 4. A rough round, 5. Become a raccoon, 6. The full game, then personality, 7. Pick up and throw (+4 more)
 
 ### Community 3 - "Building and sandboxing"
-Cohesion: 0.40
-Nodes (5): build.ps1, Building and sandboxing, The permission check, The sandbox, What the sandbox cannot tell us
+Cohesion: 0.33
+Nodes (6): build.ps1, Building and sandboxing, The permission check, The sandbox, The self-test, What the sandbox cannot tell us
 
-### Community 4 - "sandbox.yml"
-Cohesion: 0.22
-Nodes (8): jobs, name, on, push, workflow_dispatch, permissions, contents, branches
+### Community 4 - "physics.asm"
+Cohesion: 0.29
+Nodes (7): findFloor, Fixed point, floorChanged, physics.asm, physicsStep, startPhysics, updatePet
 
 ### Community 5 - "Raxcoon: a desktop raccoon in pure x64 assembly"
 Cohesion: 0.11
@@ -84,37 +87,47 @@ Nodes (8): Build it, House rules, If your antivirus growls, Look around, Progres
 
 ### Community 9 - "Milestone 0: a message box"
 Cohesion: 0.09
-Nodes (22): Milestone 0: a message box, Milestone 1a: a window that stays, Milestone 1b: a see-through square, Milestone 1c: a way out, mov or lea?, Notes, r8 or r8d?, The bug we avoided (+14 more)
+Nodes (22): Milestone 1a: a window that stays, Milestone 1b: a see-through square, Milestone 1c: a way out, Milestone 2: gravity, Notes, r8 or r8d?, sar or shr?, The bug we avoided (+14 more)
 
 ### Community 10 - "build-and-run"
-Cohesion: 0.17
-Nodes (12): defaults, name, runs-on, strategy, timeout-minutes, run, build-and-run, build (+4 more)
+Cohesion: 0.10
+Nodes (20): defaults, name, runs-on, strategy, timeout-minutes, run, jobs, build-and-run (+12 more)
 
 ### Community 11 - "smoke.ps1"
-Cohesion: 0.47
-Nodes (14): Assert(), Click-At(), Get-IconRect(), Open-Menu(), Save-Desktop(), Show-Icon(), Start-Pet(), Test-Behaviour() (+6 more)
+Cohesion: 0.39
+Nodes (17): Assert(), Click-At(), Get-Floor(), Get-IconRect(), Get-WindowRect(), Open-Menu(), Save-Desktop(), Show-Icon() (+9 more)
 
 ### Community 12 - "main.asm"
 Cohesion: 0.40
-Nodes (5): Data, main.asm, start, The message loop, watchdog
+Nodes (5): Data, main.asm, start, The main loop, watchdog
 
 ### Community 13 - "window.asm"
+Cohesion: 0.29
+Nodes (7): createMainWindow, drawSquare, movePet, openWindow, paintPet, window.asm, windowProc
+
+### Community 14 - "Milestone 0: a message box"
 Cohesion: 0.33
-Nodes (6): createMainWindow, drawSquare, openWindow, paintPet, window.asm, windowProc
+Nodes (6): Milestone 0: a message box, mov or lea?, The bug we avoided, What is new, Why 28h?, Your turn
+
+### Community 16 - "clock.asm"
+Cohesion: 0.40
+Nodes (5): clock.asm, resetClock, startClock, stepsDue, wakeNextStep
 
 ## Knowledge Gaps
-- **1 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **3 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `Raxcoon: a desktop game in pure x64 assembly` connect `Raxcoon: a desktop raccoon in pure x64 assembly` to `Milestones`?**
-  _High betweenness centrality (0.350) - this node is a cross-community bridge._
+  _High betweenness centrality (0.298) - this node is a cross-community bridge._
 - **Should `Raxcoon: a desktop raccoon in pure x64 assembly` be split into smaller, more focused modules?**
   _Cohesion score 0.10526315789473684 - nodes in this community are weakly interconnected._
-- **Why does `build-and-run` connect `build-and-run` to `steps`, `sandbox.yml`?**
-  _High betweenness centrality (0.273) - this node is a cross-community bridge._
+- **Why does `Notes` connect `Milestone 0: a message box` to `build.md`, `Milestone 0: a message box`?**
+  _High betweenness centrality (0.281) - this node is a cross-community bridge._
 - **Should `Milestone 0: a message box` be split into smaller, more focused modules?**
   _Cohesion score 0.09090909090909091 - nodes in this community are weakly interconnected._
-- **Why does `jobs` connect `sandbox.yml` to `build-and-run`?**
-  _High betweenness centrality (0.267) - this node is a cross-community bridge._
+- **Why does `build-and-run` connect `build-and-run` to `steps`?**
+  _High betweenness centrality (0.232) - this node is a cross-community bridge._
+- **Should `build-and-run` be split into smaller, more focused modules?**
+  _Cohesion score 0.09523809523809523 - nodes in this community are weakly interconnected._

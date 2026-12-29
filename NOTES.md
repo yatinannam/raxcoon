@@ -182,3 +182,42 @@ When the taskbar crashes, it forgets every icon. Ours holds the only Quit, so lo
 ### Your turn
 
 Look for `YOUR TURN` in `src/tray.asm`. Teach the raccoon to nap.
+
+## Milestone 2: gravity
+
+Code: [src/physics.asm](src/physics.asm) and [src/clock.asm](src/clock.asm). Walkthroughs: [docs/physics.md](docs/physics.md) and [docs/clock.md](docs/clock.md).
+
+### What is new
+
+**Falling is two additions.** Every step, add gravity to the speed, then add the speed to the position. That is all. The curve you see comes from doing it 60 times a second.
+
+**Fixed point.** After one step the raccoon has moved 0.625 pixels, and these registers cannot hold a fraction. So we count in 65536ths of a pixel, the way a shop counts in cents and not in dollars. 65536 is convenient because it is 2 multiplied by itself 16 times, so converting is a shift by 16 bits.
+
+**New instructions:**
+
+| Instruction | Meaning |
+|---|---|
+| `shl eax, 16` | Shift left by 16 bits, which multiplies by 65536 |
+| `sar eax, 16` | Shift right by 16 bits, which divides by 65536 and keeps the sign |
+| `div rcx` | Divide the 16-byte number in `rdx:rax` by `rcx`. The answer goes to `rax`, the remainder to `rdx` |
+| `mul rcx` | Multiply `rax` by `rcx`. The 16-byte answer goes to `rdx:rax` |
+| `neg eax` | Flip the sign |
+| `dec ebx` | Subtract 1 |
+
+### sar or shr?
+
+Both shift right. `shr` fills the gap with zeros, and `sar` fills it with copies of the sign. Above the top of the screen, positions are negative. With `shr`, -64 would turn into 65472, and the raccoon would be somewhere below the floor of the building.
+
+### Why clear rdx before div?
+
+`div` always divides the pair `rdx:rax`. If `rdx` holds leftovers, the number is enormous, the answer does not fit, and the program crashes. `xor edx, edx` before `div` should become a reflex.
+
+### The bugs we avoided
+
+**Falling through the floor.** Testing whether the raccoon is exactly at the floor works while it is slow. At 30 pixels per step it jumps from above the floor to below it, and never matches. So the test is "at or below".
+
+**Tying speed to the screen.** Moving once per screen refresh is simpler, and then the raccoon falls more than twice as fast on a 144 Hz screen. The steps here come from the clock.
+
+### Your turn
+
+Look for `YOUR TURN` in `src/physics.asm`. Make the raccoon bounce.

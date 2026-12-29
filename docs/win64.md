@@ -1,6 +1,6 @@
 # win64.inc
 
-Source: [src/win64.inc](../src/win64.inc). Used by [main.asm](main.md), [window.asm](window.md) and [tray.asm](tray.md).
+Source: [src/win64.inc](../src/win64.inc). Used by every source file.
 
 Constants, structures, the list of Windows functions the linker should find, and two macros. A macro is a template: the assembler replaces it with real instructions before building.
 
@@ -9,7 +9,7 @@ Constants, structures, the list of Windows functions the linker should find, and
 Calls a Windows function. It works for our own procedures too, because they follow the same rules.
 
 ```asm
-WINCALL GetMessageA, ADDR nextMessage, 0, 0, 0
+WINCALL PeekMessageA, ADDR nextMessage, 0, 0, 0, PM_REMOVE
 ```
 
 becomes
@@ -19,7 +19,8 @@ lea     rcx, nextMessage      ; argument 1: where to put the message
 xor     rdx, rdx              ; argument 2: any window
 xor     r8, r8                ; arguments 3 and 4: any kind of message
 xor     r9, r9
-call    GetMessageA
+mov     qword ptr [rsp+20h], PM_REMOVE    ; argument 5 goes on the stack
+call    PeekMessageA
 ```
 
 With no arguments, as in `WINCALL DefWindowProcA`, it leaves the registers alone. That is handy for passing on exactly what we were given.
@@ -39,7 +40,7 @@ A helper for `WINCALL`. It picks `lea`, `xor` or `mov` for one argument.
 
 ## Structures
 
-`WNDCLASSEX`, `BITMAPINFOHEADER`, `NOTIFYICONDATA` and `MSG` are blocks of memory whose layout Windows defines. Every field has to sit at exactly the right distance from the start. Get one wrong and Windows reads the wrong bytes without complaining.
+`WNDCLASSEX`, `BITMAPINFOHEADER`, `NOTIFYICONDATA`, `MONITORINFO` and `MSG` are blocks of memory whose layout Windows defines. Every field has to sit at exactly the right distance from the start. Get one wrong and Windows reads the wrong bytes without complaining.
 
 So the `.ERRNZ` lines check the total size of each one, and stop the build if it is wrong.
 
