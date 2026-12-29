@@ -25,6 +25,7 @@ EXTERN spriteSleep1:BYTE
 EXTERN spriteSleep2:BYTE
 EXTERN spriteWalk1:BYTE
 EXTERN spriteWalk2:BYTE
+EXTERN playSound:PROC                   ; in sound.asm
 EXTERN __ImageBase:BYTE                 ; the linker's name for our first byte
 
 SLEEP_AFTER     EQU 2 * 60 * 60         ; steps. Two minutes without excitement
@@ -60,8 +61,9 @@ rules           RULE <ANY, IN_AIR, 0, IS_FALLING>
                 RULE <ANY, ROUND, 0, IS_WALKING>
                 RULE <ANY, 0, 0, IS_IDLE>
 
-; The films. Each line is a picture, how many steps to show it, and how many
-; pixels lower than usual the head is. That last one is for the doughnut.
+; The films. Each line is a picture, how many steps to show it, how many pixels
+; lower than usual the head is, and the sound it makes. The head is there for the
+; doughnut. A line with 0 steps ends the film, and says where it goes on.
 ;
 ; IMAGEREL makes an address count from the start of the program. That fits in 4
 ; bytes. A full address takes 8, and Windows would have to correct every one of
@@ -73,40 +75,47 @@ rules           RULE <ANY, IN_AIR, 0, IS_FALLING>
     ;      sprites\blink.txt to see how that is done.
     ;   2. Add "EXTERN spriteWink:BYTE" to the list above.
     ;   3. Add two lines to idleFilm, just before its last one:
-    ;          SHOT <IMAGEREL spriteWink, 20, 0>
-    ;          SHOT <IMAGEREL spriteIdle, 60, 0>
+    ;          SHOT <IMAGEREL spriteWink, 20, 0, 0>
+    ;          SHOT <IMAGEREL spriteIdle, 60, 0, 0>
     ; The build packs the new drawing, and the brain plays whatever it finds.
 
 ALIGN 4
-idleFilm        SHOT <IMAGEREL spriteIdle, 180, 0>
-                SHOT <IMAGEREL spriteBlink, 8, 0>
-                SHOT <IMAGEREL spriteIdle, 120, 0>
-                SHOT <IMAGEREL spriteGlance, 54, 0>
-                SHOT <IMAGEREL spriteIdle, 150, 0>
-                SHOT <IMAGEREL spriteBlink, 8, 0>
-                SHOT <IMAGEREL spriteIdle, 10, 0>
-                SHOT <IMAGEREL spriteBlink, 8, 0>
-                SHOT <0, 0, 0>          ; 0 steps means the end, so start again
+idleFilm        SHOT <IMAGEREL spriteIdle, 180, 0, 0>
+                SHOT <IMAGEREL spriteBlink, 8, 0, 0>
+                SHOT <IMAGEREL spriteIdle, 120, 0, 0>
+                SHOT <IMAGEREL spriteGlance, 54, 0, 0>
+                SHOT <IMAGEREL spriteIdle, 150, 0, 0>
+                SHOT <IMAGEREL spriteBlink, 8, 0, 0>
+                SHOT <IMAGEREL spriteIdle, 10, 0, 0>
+                SHOT <IMAGEREL spriteBlink, 8, 0, 0>
+                SHOT <IMAGEREL idleFilm, 0, 0, 0>
 
-walkingFilm     SHOT <IMAGEREL spriteWalk1, 8, -2>
-                SHOT <IMAGEREL spriteIdle, 8, 0>
-                SHOT <IMAGEREL spriteWalk2, 8, -2>
-                SHOT <IMAGEREL spriteIdle, 8, 0>
-                SHOT <0, 0, 0>
+walkingFilm     SHOT <IMAGEREL spriteWalk1, 8, -2, SOUND_STEP1>
+                SHOT <IMAGEREL spriteIdle, 8, 0, 0>
+                SHOT <IMAGEREL spriteWalk2, 8, -2, SOUND_STEP2>
+                SHOT <IMAGEREL spriteIdle, 8, 0, 0>
+                SHOT <IMAGEREL walkingFilm, 0, 0, 0>
 
-fallingFilm     SHOT <IMAGEREL spriteFall1, 7, 0>
-                SHOT <IMAGEREL spriteFall2, 7, 0>
-                SHOT <0, 0, 0>
+; A short drop is nothing. After a quarter of a second it notices that this is
+; not a short drop, and says so, once.
+fallingFilm     SHOT <IMAGEREL spriteFall1, 7, 0, 0>
+                SHOT <IMAGEREL spriteFall2, 7, 0, 0>
+                SHOT <IMAGEREL spriteFall1, 7, 0, SOUND_FALL>
+stillFalling    SHOT <IMAGEREL spriteFall2, 7, 0, 0>
+                SHOT <IMAGEREL spriteFall1, 7, 0, 0>
+                SHOT <IMAGEREL stillFalling, 0, 0, 0>
 
-landingFilm     SHOT <IMAGEREL spriteLand, 12, 16>
-                SHOT <0, 0, 0>
+landingFilm     SHOT <IMAGEREL spriteLand, 12, 16, SOUND_LAND>
+                SHOT <IMAGEREL landingFilm, 0, 0, 0>
 
-sittingFilm     SHOT <IMAGEREL spriteSit, 60, 6>
-                SHOT <0, 0, 0>
+sittingFilm     SHOT <IMAGEREL spriteSit, 60, 6, SOUND_HOP>
+                SHOT <IMAGEREL sittingFilm, 0, 0, 0>
 
-sleepingFilm    SHOT <IMAGEREL spriteSleep1, 54, 26>
-                SHOT <IMAGEREL spriteSleep2, 54, 26>
-                SHOT <0, 0, 0>
+; It rustles when it lies down, and not with every breath.
+sleepingFilm    SHOT <IMAGEREL spriteSleep1, 54, 26, SOUND_NAP>
+breathing       SHOT <IMAGEREL spriteSleep2, 54, 26, 0>
+                SHOT <IMAGEREL spriteSleep1, 54, 26, 0>
+                SHOT <IMAGEREL breathing, 0, 0, 0>
 
 ; Which film belongs to which state, in the order of the numbers in pet.inc.
 films           DD IMAGEREL idleFilm
@@ -157,7 +166,7 @@ startFilm ENDP
 ; Inputs:  ecx = steps that passed since the last time. This can be a lot,
 ;                because we do not wake up while nothing happens
 ; Output:  petState, pet.sprite, headDrop
-; Changes: rax, rcx, rdx, r8 to r10, flags, and the data above
+; Changes: rax, rcx, rdx, r8 to r11, xmm0 to xmm5, flags, and the data above
 ; ----------------------------------------------------------------------------
 think PROC FRAME
     sub     rsp, 28h
@@ -166,6 +175,7 @@ think PROC FRAME
 
     ; ---- Let the film run on ----
 
+    mov     r11, nowShowing             ; r11 = the shot that is on the screen
     xor     r8d, r8d                    ; r8d = the facts. None yet
     mov     r9d, ecx                    ; r9d = steps that passed
     sub     filmLeft, ecx
@@ -181,8 +191,12 @@ nextShot:
     jmp     lookAround
 atTheEnd:
     or      r8d, FILM_OVER
-    mov     ecx, petState
-    call    startFilm                   ; again, from the top
+    mov     eax, [rax].SHOT.drawing     ; not a picture, but the line to go on with
+    lea     rdx, __ImageBase
+    add     rax, rdx
+    mov     nowShowing, rax
+    movzx   edx, [rax].SHOT.steps
+    mov     filmLeft, edx
 
     ; ---- Collect the facts ----
 
@@ -254,13 +268,20 @@ nextRule:
     call    startFilm
 sameState:
 
-    mov     rax, nowShowing
-    movsx   ecx, [rax].SHOT.head
+    mov     r8, nowShowing
+    movsx   ecx, [r8].SHOT.head
     mov     headDrop, ecx
-    mov     eax, [rax].SHOT.drawing
+    mov     eax, [r8].SHOT.drawing
     lea     rdx, __ImageBase
     add     rax, rdx
     mov     pet.sprite, rax
+
+    ; A picture makes its sound when it appears, and not for as long as it stays.
+    cmp     r8, r11
+    je      done
+    movzx   ecx, [r8].SHOT.sound
+    call    playSound
+done:
     add     rsp, 28h
     ret
 think ENDP

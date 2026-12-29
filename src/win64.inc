@@ -45,9 +45,18 @@ NIF_MESSAGE         EQU 1               ; these three say which fields we filled
 NIF_ICON            EQU 2
 NIF_TIP             EQU 4
 MF_STRING           EQU 0               ; a menu line made of text
+MF_UNCHECKED        EQU 0               ; a menu line without a check mark
+MF_CHECKED          EQU 8               ; and with one
 TPM_RIGHTBUTTON     EQU 2               ; either mouse button can pick a line
 TPM_NONOTIFY        EQU 80h             ; no messages about it, please
 TPM_RETURNCMD       EQU 100h            ; just return what was picked
+
+; ---- Sound -----------------------------------------------------------------
+SND_ASYNC           EQU 1               ; start it, and do not wait for the end
+SND_NODEFAULT       EQU 2               ; if it is missing, no beep instead
+SND_MEMORY          EQU 4               ; we give the address of the sound
+SND_NOSTOP          EQU 10h             ; give way to a sound that is playing
+SND_RESOURCE        EQU 40004h          ; we give the number of a resource
 
 ; ---- Waiting ---------------------------------------------------------------
 SMTO_NORMAL         EQU 0               ; wait for the answer, up to the limit
@@ -175,6 +184,7 @@ MSG ENDS
 ; EXTERN tells the assembler "this exists, the linker will find it".
 ; The linker finds it in one of the .lib files named in build.ps1.
 EXTERN AppendMenuA:PROC
+EXTERN CheckMenuItem:PROC
 EXTERN CreateCompatibleDC:PROC
 EXTERN CreateDIBSection:PROC
 EXTERN CreateMutexA:PROC
@@ -197,6 +207,7 @@ EXTERN LoadIconA:PROC
 EXTERN MonitorFromWindow:PROC
 EXTERN MsgWaitForMultipleObjectsEx:PROC
 EXTERN PeekMessageA:PROC
+EXTERNDEF PlaySoundA:PROC               ; like EXTERN, but the self-test may bring its own
 EXTERN PostMessageA:PROC
 EXTERN PostQuitMessage:PROC
 EXTERN QueryPerformanceCounter:PROC

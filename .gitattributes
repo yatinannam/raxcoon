@@ -3,3 +3,4 @@
 *.asm text eol=crlf
 *.inc text eol=crlf
 *.rc  text eol=crlf
+*.wav binary

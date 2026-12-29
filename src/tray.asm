@@ -8,17 +8,21 @@
 INCLUDE win64.inc
 
 EXTERN startRound:PROC                  ; in game.asm
+EXTERN soundOff:DWORD                   ; in sound.asm
+EXTERN switchSound:PROC
 EXTERN openWindow:PROC                  ; in window.asm
 
 WM_TRAYICON     EQU WM_APP + 1          ; our own message: the icon was used
 MENU_QUIT       EQU 1                   ; our own numbers for the menu's lines
 MENU_PLAY       EQU 2
+MENU_SOUND      EQU 3
 
 .const
 
 trayName        DB "RaxcoonTray", 0     ; the class name of the hidden window
 taskbarMessage  DB "TaskbarCreated", 0  ; Windows defines this exact text
 playText        DB "Play", 0
+soundText       DB "Sound", 0
 quitText        DB "Quit", 0
 iconTip         DB "Raxcoon", 0         ; exactly 8 bytes, counting the zero
 
@@ -63,6 +67,9 @@ createTray PROC FRAME
     test    rax, rax
     jz      done
     WINCALL AppendMenuA, trayMenu, MF_STRING, MENU_PLAY, ADDR playText
+    test    eax, eax
+    jz      done
+    WINCALL AppendMenuA, trayMenu, MF_STRING or MF_CHECKED, MENU_SOUND, ADDR soundText
     test    eax, eax
     jz      done
     WINCALL AppendMenuA, trayMenu, MF_STRING, MENU_QUIT, ADDR quitText
@@ -160,9 +167,19 @@ showMenu PROC FRAME
 
     cmp     ebx, MENU_PLAY
     je      play
+    cmp     ebx, MENU_SOUND
+    je      sound
     cmp     ebx, MENU_QUIT
     jne     done
     WINCALL PostQuitMessage, 0
+    jmp     done
+sound:
+    call    switchSound
+    mov     eax, MF_CHECKED             ; a check mark means that it is on
+    mov     ecx, MF_UNCHECKED
+    cmp     soundOff, 0
+    cmovne  eax, ecx
+    WINCALL CheckMenuItem, trayMenu, MENU_SOUND, rax
     jmp     done
 play:
     call    startRound

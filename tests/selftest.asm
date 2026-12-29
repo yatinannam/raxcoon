@@ -38,6 +38,14 @@ EXTERN screenInfo:MONITORINFO
 EXTERN drawSprite:PROC                  ; in sprites.asm
 EXTERN palette:DWORD
 EXTERN spriteBlink:BYTE
+EXTERN flopWave:BYTE                    ; in sound.asm
+EXTERN lastSound:DWORD
+EXTERN makeSounds:PROC
+EXTERN otherStepWave:BYTE
+EXTERN playSound:PROC
+EXTERN soundOff:DWORD
+EXTERN stepWave:BYTE
+EXTERN switchSound:PROC
 EXTERN createCanvas:PROC                ; in window.asm
 EXTERN noteWindow:PROC                  ; in world.asm
 EXTERN surfaceCount:DWORD
@@ -100,6 +108,12 @@ testSprite      DB 10h, 63 DUP (0Fh), 0Dh, 20h
 
 picture         DWORD PET_SIZE * PET_SIZE DUP (?)
 afterPicture    DWORD ?                 ; must not be touched
+
+; What PlaySoundA, at the end of this file, heard last.
+ALIGN 8
+heard           QWORD ?                 ; a sound, by number or by address
+heardHow        DWORD ?                 ; the flags
+heardCount      DWORD ?                 ; how often it was called
 
 .code
 
@@ -527,6 +541,79 @@ nextPicture:
     dec     ebx
     jns     nextFilm
 
+    ; ---- Sound ----
+
+    ; 83 to 85: the home-made sounds are proper .wav files, neither silent nor
+    ; too loud, and they have died away at the end.
+    call    makeSounds
+    WINCALL isProper, ADDR stepWave
+    EXPECT  83, eax, 1
+    WINCALL isProper, ADDR otherStepWave
+    EXPECT  84, eax, 1
+    WINCALL isProper, ADDR flopWave
+    EXPECT  85, eax, 1
+
+    ; 86 to 88: it squeaks when it has fallen for 14 steps, not before, and only
+    ; once.
+    mov     gameState, NO_ROUND
+    mov     boredLeft, 0
+    PLACE   0, 0, 500
+    mov     pet.resting, 1
+    THINK_FOR 1
+    mov     pet.resting, 0
+    mov     heardCount, 0
+    THINK_FOR 1
+    THINK_FOR 13
+    EXPECT  86, heardCount, 0
+    THINK_FOR 1
+    EXPECT  87, heard, SOUND_FALL
+    mov     ebx, 200
+stillInTheAir:
+    THINK_FOR 1
+    dec     ebx
+    jnz     stillInTheAir
+    EXPECT  88, heardCount, 1
+
+    ; 89 and 90: the flop is one of ours, and it cuts off the squeak.
+    mov     pet.resting, 1
+    THINK_FOR 1
+    lea     rax, flopWave
+    EXPECT  89, heard, rax
+    EXPECT  90, heardHow, SND_ASYNC or SND_NODEFAULT or SND_MEMORY
+
+    ; 91 and 92: nobody steps on a victory tune.
+    mov     ecx, SOUND_YAY
+    call    playSound
+    EXPECT  91, heardHow, SND_ASYNC or SND_NODEFAULT or SND_RESOURCE
+    mov     ecx, SOUND_STEP2
+    call    playSound
+    EXPECT  92, heardHow, SND_ASYNC or SND_NODEFAULT or SND_MEMORY or SND_NOSTOP
+
+    ; 93 to 95: with the sound off, something playing is stopped, and nothing
+    ; else starts. Switched on again, it plays something.
+    mov     heardCount, 0
+    call    switchSound
+    EXPECT  93, heard, 0
+    mov     ecx, SOUND_YAY
+    call    playSound
+    EXPECT  94, heardCount, 1
+    call    switchSound
+    EXPECT  95, heard, SOUND_GRAB
+
+    ; 96 and 97: it rustles when it falls asleep, and then sleeps in silence.
+    mov     pet.shownX, 100
+    mov     pet.shownY, 0
+    THINK_FOR 12
+    mov     quietTime, 0
+    mov     heardCount, 0
+    mov     ebx, 9000
+untilAsleep:
+    THINK_FOR 1
+    dec     ebx
+    jnz     untilAsleep
+    EXPECT  96, heardCount, 1
+    EXPECT  97, heard, SOUND_NAP
+
     WINCALL ExitProcess, 0
 blinkedTooEarly:
     WINCALL ExitProcess, 74
@@ -544,7 +631,7 @@ start ENDP
 ;
 ; Inputs:  ecx = steps
 ; Output:  pet, petState
-; Changes: rax, rcx, rdx, r8 to r10, flags, and what the brain remembers
+; Changes: rax, rcx, rdx, r8 to r11, flags, and what the brain remembers
 ; ----------------------------------------------------------------------------
 live PROC FRAME
     push    rbx
@@ -583,6 +670,60 @@ nextOne:
 nothing:
     ret
 touchesGround ENDP
+
+; ----------------------------------------------------------------------------
+; PlaySoundA - takes the place of the one in Windows, and only listens
+;
+; The linker looks here first, so the real one never gets a chance. Otherwise
+; the self-test would play a thousand rounds out loud.
+;
+; Inputs:  rcx = the sound, r8d = flags
+; Output:  eax = 1, as if it were playing now
+; Changes: heard, heardHow, heardCount, flags
+; ----------------------------------------------------------------------------
+PlaySoundA PROC
+    mov     heard, rcx
+    mov     heardHow, r8d
+    inc     heardCount
+    mov     eax, 1
+    ret
+PlaySoundA ENDP
+
+; ----------------------------------------------------------------------------
+; isProper - is this a proper home-made sound?
+;
+; Inputs:  rcx = address of its .wav file
+; Output:  eax = 1 if it is, otherwise 0
+; Changes: rcx, rdx, r8, r9, flags
+; ----------------------------------------------------------------------------
+isProper PROC
+    xor     eax, eax
+    cmp     dword ptr [rcx], "FFIR"     ; backwards, as numbers are in memory
+    jne     no
+    mov     r8d, [rcx + 40]             ; bytes of samples
+    lea     r8, [rcx + r8 + 44]         ; r8 = the end
+    add     rcx, 44
+    xor     edx, edx                    ; edx = the furthest from the middle
+nextOne:
+    movsx   r9d, word ptr [rcx]
+    mov     eax, r9d
+    neg     eax
+    cmovs   eax, r9d                    ; eax = the distance, never negative
+    cmp     eax, edx
+    cmova   edx, eax
+    add     rcx, 2
+    cmp     rcx, r8
+    jb      nextOne
+    test    eax, eax
+    mov     eax, 0
+    jnz     no                          ; the last one should be silent
+    sub     edx, 2000
+    cmp     edx, 18000
+    jae     no
+    inc     eax
+no:
+    ret
+isProper ENDP
 
 ; ----------------------------------------------------------------------------
 ; petStep - let the pet fall for one step

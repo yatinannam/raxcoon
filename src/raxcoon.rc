@@ -1,3 +1,38 @@
 // Resources: extra data stored inside the .exe.
 // 1 is the number Windows looks for, and 24 means "this is a manifest".
 1 24 "raxcoon.manifest"
+
+// The recordings. The numbers are the ones in pet.inc. Where the sounds come
+// from is written down in docs/sound.md.
+3  WAVE "../sounds/nap.wav"
+4  WAVE "../sounds/fall.wav"
+6  WAVE "../sounds/hop.wav"
+7  WAVE "../sounds/grab.wav"
+8  WAVE "../sounds/yay.wav"
+9  WAVE "../sounds/aww.wav"
+10 WAVE "../sounds/play.wav"
+
+// What Windows shows about the .exe: in the volume mixer, and in its properties
+// under Details. Someone who only has the .exe finds the credit there.
+1 VERSIONINFO
+FILEVERSION 0,5,0,0
+PRODUCTVERSION 0,5,0,0
+FILEOS 0x40004
+FILETYPE 1
+{
+    BLOCK "StringFileInfo"
+    {
+        BLOCK "040904E4"
+        {
+            VALUE "FileDescription", "Raxcoon"
+            VALUE "FileVersion", "0.5"
+            VALUE "ProductName", "Raxcoon"
+            VALUE "ProductVersion", "0.5"
+            VALUE "LegalCopyright", "Raccoon voice: ""Raccoon Chatter"" by jnargus, opengameart.org/content/raccoon-chatter, CC BY 3.0, creativecommons.org/licenses/by/3.0. Shortened and made quieter."
+        }
+    }
+    BLOCK "VarFileInfo"
+    {
+        VALUE "Translation", 0x409, 1252
+    }
+}

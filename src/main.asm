@@ -11,6 +11,7 @@ EXTERN startPhysics:PROC                ; in physics.asm
 EXTERN updateWorld:PROC
 EXTERN createBox:PROC                   ; in box.asm
 EXTERN createGame:PROC                  ; in game.asm
+EXTERN makeSounds:PROC                  ; in sound.asm
 EXTERN createCanvas:PROC                ; in window.asm
 EXTERN createPet:PROC
 EXTERN createTray:PROC                  ; in tray.asm
@@ -71,6 +72,7 @@ start PROC FRAME
     call    startClock
     test    rax, rax
     jz      failed
+    call    makeSounds
     call    startPhysics
     test    eax, eax
     jz      failed

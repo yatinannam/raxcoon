@@ -20,11 +20,25 @@ IS_LANDING      EQU 3
 IS_SITTING      EQU 4
 IS_SLEEPING     EQU 5
 
+; What it can sound like, from unimportant to important. See sound.asm. The
+; recordings have the same numbers in raxcoon.rc.
+SOUND_STEP1     EQU 1
+SOUND_STEP2     EQU 2
+SOUND_NAP       EQU 3
+SOUND_FALL      EQU 4
+SOUND_LAND      EQU 5
+SOUND_HOP       EQU 6
+SOUND_GRAB      EQU 7
+SOUND_YAY       EQU 8
+SOUND_AWW       EQU 9
+SOUND_PLAY      EQU 10
+
 ; One picture of a film. See brain.asm.
 SHOT STRUCT
     drawing         DWORD ?             ; where it is, from the start of the program
     steps           WORD ?              ; how long to show it. 0 ends the film
-    head            SWORD ?             ; how many pixels lower the head is
+    head            SBYTE ?             ; how many pixels lower the head is
+    sound           BYTE ?              ; what to play when it appears, or 0
 SHOT ENDS
 
 ; Something of ours on the desktop: the raccoon, the box, the snack or the bin.

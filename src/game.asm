@@ -19,6 +19,7 @@ EXTERN pet:ACTOR
 EXTERN screenInfo:MONITORINFO
 EXTERN spriteBin:BYTE                   ; in sprites.asm
 EXTERN spriteSnack:BYTE
+EXTERN playSound:PROC                   ; in sound.asm
 EXTERN createActor:PROC                 ; in window.asm
 EXTERN showActor:PROC
 
@@ -152,9 +153,11 @@ seeded:
 
     ; There is always a box during a round, even with windows open.
     cmp     box.here, 0
-    jne     done
+    jne     boxIsHere
     call    bringBox
-done:
+boxIsHere:
+    mov     ecx, SOUND_PLAY
+    call    playSound
     add     rsp, 28h
     ret
 startRound ENDP
@@ -281,6 +284,8 @@ updateGame PROC FRAME
     test    eax, eax
     jz      show
     mov     hasSnack, 1
+    mov     ecx, SOUND_GRAB
+    call    playSound
 carrying:
     ; It balances the snack on its head. Both hands are busy scheming.
     mov     eax, pet.x
@@ -301,14 +306,17 @@ show:
 won:
     WINCALL ShowWindow, snack.window, SW_HIDE   ; in the bin it goes
     lea     rax, yayText
+    mov     ecx, SOUND_YAY
     jmp     roundOver
 lost:
     lea     rax, awwText
+    mov     ecx, SOUND_AWW
 roundOver:
     mov     bin.text, rax
     mov     bin.shownSprite, 0          ; paint the sign again
     mov     gameState, ROUND_OVER
     mov     stepsLeft, RESULT_STEPS
+    call    playSound
 showResult:
     WINCALL showActor, ADDR bin
     cmp     stepsLeft, 0

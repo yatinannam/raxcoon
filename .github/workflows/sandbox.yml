@@ -39,6 +39,8 @@ jobs:
         if: always() && matrix.check != 'Frozen'
         with:
           name: desktop-${{ matrix.check }}-${{ matrix.build }}
-          path: desktop.png
+          path: |
+            desktop.png
+            home-made-*.wav
           if-no-files-found: ignore
           retention-days: 14

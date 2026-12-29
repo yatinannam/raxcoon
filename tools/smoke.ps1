@@ -247,6 +247,86 @@ public static class Native {
         }
         return seen.ToArray();
     }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern IntPtr LoadLibraryEx(string path, IntPtr nothing, uint flags);
+    [DllImport("kernel32.dll")] static extern bool FreeLibrary(IntPtr module);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindResource(IntPtr module, IntPtr number, string type);
+    [DllImport("kernel32.dll")] static extern uint SizeofResource(IntPtr module, IntPtr resource);
+    [DllImport("kernel32.dll")] static extern IntPtr LoadResource(IntPtr module, IntPtr resource);
+    [DllImport("kernel32.dll")] static extern bool ReadProcessMemory(IntPtr process, IntPtr from, byte[] to, IntPtr size, IntPtr read);
+    [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr w, IntPtr l);
+    [DllImport("user32.dll")] static extern uint GetMenuState(IntPtr menu, uint position, uint flags);
+
+    // Reads a recording out of an .exe without running it.
+    public static byte[] Recording(string exe, int number) {
+        IntPtr module = LoadLibraryEx(exe, IntPtr.Zero, 2);
+        IntPtr resource = FindResource(module, (IntPtr)number, "WAVE");
+        if (resource == IntPtr.Zero) return null;
+        var bytes = new byte[SizeofResource(module, resource)];
+        Marshal.Copy(LoadResource(module, resource), bytes, 0, bytes.Length);
+        FreeLibrary(module);
+        return bytes;
+    }
+
+    public static byte[] Memory(IntPtr process, long address, int size) {
+        var bytes = new byte[size];
+        return ReadProcessMemory(process, (IntPtr)address, bytes, (IntPtr)size, IntPtr.Zero) ? bytes : null;
+    }
+
+    // Is there a check mark on this line of the open menu? 0 is the first line.
+    public static bool Checked(int line) {
+        IntPtr menu = SendMessage(FindWindow("#32768", null), 0x1E1, IntPtr.Zero, IntPtr.Zero);
+        return (GetMenuState(menu, (uint)line, 0x400) & 8) != 0;
+    }
+
+    [StructLayout(LayoutKind.Sequential, Pack = 1)] struct AcmHeader {
+        public uint Size, Status; public IntPtr User; public IntPtr From; public uint FromSize, FromUsed; public IntPtr FromUser;
+        public IntPtr To; public uint ToSize, ToUsed; public IntPtr ToUser;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 15)] public uint[] Reserved;
+    }
+    [DllImport("msacm32.dll")] static extern int acmStreamOpen(out IntPtr stream, IntPtr driver, byte[] from, byte[] to, IntPtr filter, IntPtr callback, IntPtr instance, uint flags);
+    [DllImport("msacm32.dll")] static extern int acmStreamPrepareHeader(IntPtr stream, ref AcmHeader header, uint flags);
+    [DllImport("msacm32.dll")] static extern int acmStreamConvert(IntPtr stream, ref AcmHeader header, uint flags);
+    [DllImport("msacm32.dll")] static extern int acmStreamUnprepareHeader(IntPtr stream, ref AcmHeader header, uint flags);
+    [DllImport("msacm32.dll")] static extern int acmStreamClose(IntPtr stream, uint flags);
+
+    // Lets Windows unpack a .wav file, the way it does before playing it, and
+    // returns the samples. This needs no loudspeaker.
+    public static short[] Unpack(byte[] wav) {
+        byte[] format = null, packed = null;
+        for (int at = 12; at + 8 <= wav.Length; ) {
+            string name = System.Text.Encoding.ASCII.GetString(wav, at, 4);
+            int size = BitConverter.ToInt32(wav, at + 4);
+            var part = new byte[size];
+            Array.Copy(wav, at + 8, part, 0, size);
+            if (name == "fmt ") format = part;
+            if (name == "data") packed = part;
+            at += 8 + size + size % 2;
+        }
+        int rate = BitConverter.ToInt32(format, 4);
+        var plain = new byte[18];
+        plain[0] = 1; plain[2] = 1; plain[12] = 2; plain[14] = 16;
+        BitConverter.GetBytes(rate).CopyTo(plain, 4);
+        BitConverter.GetBytes(rate * 2).CopyTo(plain, 8);
+        IntPtr stream;
+        int error = acmStreamOpen(out stream, IntPtr.Zero, format, plain, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, 4);
+        if (error != 0) throw new Exception("Windows cannot unpack this kind of sound. Error " + error);
+        var header = new AcmHeader { FromSize = (uint)packed.Length, ToSize = (uint)packed.Length * 8, Reserved = new uint[15] };
+        header.Size = (uint)Marshal.SizeOf(typeof(AcmHeader));
+        header.From = Marshal.AllocHGlobal(packed.Length);
+        header.To = Marshal.AllocHGlobal(packed.Length * 8);
+        Marshal.Copy(packed, 0, header.From, packed.Length);
+        error = acmStreamPrepareHeader(stream, ref header, 0);
+        if (error == 0) error = acmStreamConvert(stream, ref header, 0);
+        if (error != 0) throw new Exception("Unpacking failed. Error " + error);
+        var samples = new short[header.ToUsed / 2];
+        Marshal.Copy(header.To, samples, 0, samples.Length);
+        acmStreamUnprepareHeader(stream, ref header, 0);
+        acmStreamClose(stream, 0);
+        Marshal.FreeHGlobal(header.From);
+        Marshal.FreeHGlobal(header.To);
+        return samples;
+    }
 }
 '@
 
@@ -289,7 +369,7 @@ function Save-Desktop($Path) {
 }
 
 function Start-Pet($Path) {
-    $process = Start-Process $Path -PassThru
+    $process = Start-Process $Path -PassThru -WorkingDirectory (Split-Path $Path)
     $null = $process.Handle     # keeps the exit code readable after the program ends
     $deadline = (Get-Date).AddSeconds(15)
     while ($process.MainWindowHandle -eq [IntPtr]::Zero) {
@@ -299,6 +379,75 @@ function Start-Pet($Path) {
         $process.Refresh()
     }
     $process
+}
+
+# ---- Listening ----
+
+# The numbers in src\pet.inc.
+$recordings = @{ 3 = 'nap'; 4 = 'fall'; 6 = 'hop'; 7 = 'grab'; 8 = 'yay'; 9 = 'aww'; 10 = 'play' }
+
+# These machines have no loudspeakers. So copy the raccoon to a folder with a
+# winmm.dll that writes down what it should play. See tests\ears.asm.
+function Copy-WithEars($Path) {
+    $folder = Join-Path $env:TEMP "raxcoon-ears-$PID"
+    $null = New-Item -ItemType Directory $folder
+    Copy-Item $Path, (Join-Path (Split-Path $Path) 'ears\winmm.dll') $folder
+    Join-Path $folder 'raxcoon.exe'
+}
+
+# Everything it wanted to play so far. Time is in seconds, on the same clock as
+# Get-Now.
+function Get-Heard($Path) {
+    $file = Join-Path (Split-Path $Path) 'heard.bin'
+    if (-not (Test-Path $file)) { return }
+    $stream = [IO.File]::Open($file, 'Open', 'Read', 'ReadWrite')
+    $bytes = New-Object byte[] $stream.Length
+    $null = $stream.Read($bytes, 0, $bytes.Length)
+    $stream.Close()
+    # The home-made sounds arrive as addresses. The first one is always the flop,
+    # after the fall at the start, and the others lie in front of it.
+    $flop = 0
+    for ($at = 0; $at + 24 -le $bytes.Length; $at += 24) {
+        $what = [BitConverter]::ToInt64($bytes, $at + 8)
+        if ($what -gt 65535 -and -not $flop) { $flop = $what }
+        [pscustomobject]@{
+            Time = [BitConverter]::ToInt64($bytes, $at) / [Diagnostics.Stopwatch]::Frequency
+            Name = if ($what -eq 0) { 'stop' } elseif ($what -le 65535) { $recordings[[int]$what] } else {
+                switch ($flop - $what) { 0 { 'land' } 8844 { 'step2' } 17688 { 'step1' } default { "address $what" } }
+            }
+            Address = $what
+            GivesWay = ([BitConverter]::ToInt64($bytes, $at + 16) -band 0x10) -ne 0
+        }
+    }
+}
+
+function Get-Now { [Diagnostics.Stopwatch]::GetTimestamp() / [Diagnostics.Stopwatch]::Frequency }
+
+# Its steps should be left, right, left, right, 16 pictures of a 60th apart.
+function Assert-Steps($Heard) {
+    $steps = @($Heard | Where-Object { $_.Name -like 'step?' })
+    Assert ($steps.Count -ge 4) "It made only $($steps.Count) steps that we could hear."
+    $gaps = @(for ($i = 1; $i -lt $steps.Count; $i++) { if ($steps[$i].Name -ne $steps[$i - 1].Name) { $steps[$i].Time - $steps[$i - 1].Time } })
+    $middle = [Math]::Round(($gaps | Sort-Object)[[Math]::Floor($gaps.Count / 2)], 3)
+    Assert ($middle -ge 0.25 -and $middle -le 0.285) "Its steps are $middle seconds apart, expected 0.267."
+    "$($steps.Count) steps, $middle seconds apart"
+}
+
+# The recordings in the .exe must be the ones in the sounds folder, and Windows
+# must be able to unpack them.
+function Assert-Recordings($Path) {
+    $folder = Join-Path (Split-Path $PSScriptRoot) 'sounds'
+    foreach ($number in $recordings.Keys) {
+        $name = $recordings[$number]
+        $stored = [Native]::Recording($Path, $number)
+        Assert $stored "The .exe has no recording number $number."
+        $file = [IO.File]::ReadAllBytes((Join-Path $folder "$name.wav"))
+        Assert ([Convert]::ToBase64String($stored) -eq [Convert]::ToBase64String($file)) "Recording $number is not $name.wav."
+        $samples = [Native]::Unpack($stored)
+        $loudest = ($samples | Measure-Object -Maximum).Maximum
+        Assert ($samples.Count -gt 2000 -and $loudest -gt 1000) "Unpacking $name.wav gave $($samples.Count) samples, the loudest $loudest."
+    }
+    Write-Host "Records all $($recordings.Count) of them are in the .exe, and Windows can unpack them"
 }
 
 function Get-Pet { [Native]::FindWindow('Raxcoon', [NullString]::Value) }
@@ -755,12 +904,13 @@ function Test-Poses($Path) {
     Clear-Desktop
     $floor = Get-Floor
     $drawings = @(Get-Drawings)
-    $process = Start-Process $Path -PassThru
+    $process = Start-Process $Path -PassThru -WorkingDirectory (Split-Path $Path)
     $null = $process.Handle
     $film = @()
     try {
         $clock = [Diagnostics.Stopwatch]::StartNew()
         while ((Get-Pet) -eq [IntPtr]::Zero) { Assert ($clock.ElapsedMilliseconds -lt 15000) 'No window appeared within 15 seconds.' }
+        $began = Get-Now
         $film = @([Native]::Film((Get-Pet), $drawings, 11000))
         Write-Host "Saw     $(($film | ForEach-Object { '{0:N2} {1}' -f $_.Time, $_.Name }) -join ', ')"
 
@@ -773,6 +923,13 @@ function Test-Poses($Path) {
         $squashed = [Math]::Round($film[$landing + 1].Time - $film[$landing].Time, 2)
         Assert ($squashed -ge 0.1 -and $squashed -le 0.35) "It lay flat for $squashed seconds, expected 0.2."
         Write-Host "Falls   with its arms out, and lies flat for $squashed seconds after landing"
+
+        $heard = @(Get-Heard $Path)
+        Assert (($heard.Name -join ' ') -eq 'fall land') "It should squeak and then flop, but we heard: $($heard.Name -join ', ')."
+        $late = [Math]::Round($heard[1].Time - $began - $film[$landing].Time, 3)
+        Assert ([Math]::Abs($late) -le 0.1) "The flop came $late seconds after the picture."
+        Assert (-not $heard[1].GivesWay) 'The flop waits for the squeak to end.'
+        Write-Host "Heard   a squeak, and a flop within $([Math]::Abs($late)) seconds of the picture"
 
         # A single unknown picture is one we caught in the middle of a change.
         $resting = @($film[$landing..($film.Count - 1)])
@@ -799,7 +956,9 @@ function Test-Poses($Path) {
         $film += $sitting
         Assert ($sitting.Count -eq 1 -and $sitting[0].Name -eq 'sit') "On a box it looks like this: $($sitting.Name -join ', ')."
         Assert ($sitting[0].Feet -eq (Get-BoxRect).Top + 24) 'It does not touch the box it sits on.'
-        Write-Host 'Sits    down on a box, exactly on its top'
+        $heard = @(Get-Heard $Path)
+        Assert ($heard[-1].Name -eq 'hop') "It sat down on a box, but the last sound was: $($heard[-1].Name)."
+        Write-Host 'Sits    down on a box, exactly on its top, with a small thump'
         Write-Host "Passed  $Path"
     }
     finally {
@@ -873,6 +1032,19 @@ function Test-Win($Path) {
         Assert ($sign -eq 'YAY') "The snack is gone, but the sign says $sign."
         Write-Host "Won     after $seconds seconds, and the sign says YAY"
         Wait-Until { -not [Native]::IsWindowVisible((Get-Bin)) } 6 'The bin stayed after the round.'
+
+        $heard = @(Get-Heard $Path)
+        $story = ($heard.Name | Where-Object { $_ -notmatch 'step|land|fall' }) -join ' '
+        Assert ($story -match '^play( hop)+ grab( hop)* yay$') "This is not how a round should sound: $story."
+        $steps = Assert-Steps $heard
+        Write-Host "Heard   $story, and $steps"
+        # Keep what the assembly made out of nothing, for people with ears.
+        if ($Screenshot) {
+            foreach ($name in 'step1', 'step2', 'land') {
+                $sound = $heard | Where-Object { $_.Name -eq $name } | Select-Object -First 1
+                [IO.File]::WriteAllBytes((Join-Path $PWD "home-made-$name.wav"), [Native]::Memory($process.Handle, $sound.Address, 8844))
+            }
+        }
         Write-Host "Passed  $Path"
     }
     catch {
@@ -940,6 +1112,14 @@ function Test-Lose($Path) {
         $before = (Get-PetRect).Left
         Wait-Briefly 1000
         Assert ((Get-PetRect).Left -eq $before) 'It keeps walking after the round.'
+
+        $heard = @(Get-Heard $Path)
+        $story = ($heard.Name | Where-Object { $_ -notmatch 'step|land|fall|hop' }) -join ' '
+        Assert ($story -eq 'play aww') "This is not how a lost round should sound: $story."
+        $play = $heard | Where-Object { $_.Name -eq 'play' }
+        $aww = $heard | Where-Object { $_.Name -eq 'aww' }
+        Assert (@($heard | Where-Object { $_.Name -like 'step?' -and ($_.Time -lt $play.Time -or $_.Time -gt $aww.Time) }).Count -eq 0) 'We heard steps outside the round.'
+        Write-Host "Heard   $story, and $(Assert-Steps $heard)"
         Write-Host "Passed  $Path"
     }
     catch {
@@ -1001,7 +1181,20 @@ function Test-Tray($Path) {
         Assert (-not $process.HasExited) 'Closing the menu ended the program.'
         Write-Host 'Menu    opens from the icon, and closes on a click elsewhere'
 
-        $second = Start-Process $Path -PassThru
+        # Sound is the second line. Switching it off must stop what is playing, and
+        # switching it on must make a sound.
+        foreach ($expected in 'stop', 'grab') {
+            Open-Menu $window
+            Assert ([Native]::Checked(1) -eq ($expected -eq 'stop')) 'The check mark next to Sound is wrong.'
+            [System.Windows.Forms.SendKeys]::SendWait('{DOWN}{DOWN}{ENTER}')
+            Wait-Until { -not (Test-MenuOpen) } 3 'Choosing Sound did not close the menu.'
+            Wait-Briefly 300
+            $heard = @(Get-Heard $Path)
+            Assert ($heard[-1].Name -eq $expected) "After choosing Sound we heard '$($heard[-1].Name)', expected '$expected'."
+        }
+        Write-Host 'Sound   goes off and on again, and so does its check mark'
+
+        $second = Start-Process $Path -PassThru -WorkingDirectory (Split-Path $Path)
         $null = $second.Handle
         Assert ($second.WaitForExit(5000)) 'A second copy kept running.'
         Assert ($second.ExitCode -eq 3) "The second copy exited with code $($second.ExitCode), expected 3."
@@ -1071,10 +1264,14 @@ function Test-Stays($Path) {
         Assert (@($film | Where-Object { $_.Name -like 'sleep?' -and $_.Feet -ne (Get-Floor) }).Count -eq 0) 'It sleeps in mid-air.'
         Write-Host "Sleeps  breathing in and out, using $percent percent of one processor core"
         Assert ($percent -le 0.5) 'Too busy for a sleeping raccoon.'
+        $heard = @(Get-Heard $Path).Name -join ' '
+        Assert ($heard -eq 'fall land nap') "It should lie down with one rustle and sleep in silence, but we heard: $heard."
+        Write-Host 'Heard   one rustle in over two minutes'
 
         Open-Menu $window
         [System.Windows.Forms.SendKeys]::SendWait('{DOWN}{ENTER}')
         Wait-Until { [Native]::Look((Get-Pet), $drawings).Name -like 'walk?' } 5 'Choosing Play did not wake it up.'
+        Assert ('play' -in @(Get-Heard $Path).Name) 'Choosing Play made no sound.'
         Write-Host 'Wakes   when it is time to play'
         Write-Host "Passed  $Path"
     }
@@ -1109,14 +1306,14 @@ function Test-Frozen($Path) {
 }
 
 switch ($Check) {
-    'Behaviour' { Test-Behaviour $Exe }
+    'Behaviour' { Assert-Recordings $Exe; Test-Behaviour $Exe }
     'Gravity' { Test-Gravity $Exe }
     'Windows' { Test-Windows $Exe }
     'Box' { Test-Box $Exe }
-    'Poses' { Test-Poses $Exe }
-    'Win' { Test-Win $Exe }
-    'Lose' { Test-Lose $Exe }
-    'Tray' { Test-Tray $Exe }
-    'Stays' { Test-Stays $Exe }
+    'Poses' { Test-Poses (Copy-WithEars $Exe) }
+    'Win' { Test-Win (Copy-WithEars $Exe) }
+    'Lose' { Test-Lose (Copy-WithEars $Exe) }
+    'Tray' { Test-Tray (Copy-WithEars $Exe) }
+    'Stays' { Test-Stays (Copy-WithEars $Exe) }
     'Frozen' { Test-Frozen $Exe }
 }

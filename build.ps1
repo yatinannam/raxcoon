@@ -110,8 +110,10 @@ function Invoke-Assembler($File) {
     $obj
 }
 
+$libraries = 'kernel32.lib', 'user32.lib', 'gdi32.lib', 'shell32.lib', 'dwmapi.lib', 'winmm.lib'
+
 function Invoke-Linker($Target, $Inputs) {
-    & $tools.Link @linkFlags "/OUT:$Target" $Inputs kernel32.lib user32.lib gdi32.lib shell32.lib dwmapi.lib | Out-Host
+    & $tools.Link @linkFlags "/OUT:$Target" $Inputs $libraries | Out-Host
     if ($LASTEXITCODE -ne 0) { throw "Linking $Target failed." }
     Assert-AllowedImports $tools.Dumpbin $Target (Join-Path $src 'allowed-imports.txt')
 }
@@ -129,13 +131,23 @@ Invoke-Linker $exe (@($objects) + $resources)
 
 $size = (Get-Item $exe).Length
 Write-Host "Built   $exe"
-Write-Host ('Size    {0:N0} bytes ({1:N1} KB), {2} build' -f $size, ($size / 1KB), $flavor)
+$recordings = (Get-ChildItem (Join-Path $PSScriptRoot 'sounds') -Filter *.wav | Measure-Object Length -Sum).Sum
+Write-Host ('Size    {0:N0} bytes ({1:N1} KB), {2} build. {3:N0} without the recordings' -f $size, ($size / 1KB), $flavor, ($size - $recordings))
 
 if ($Test) {
     # The same code, with the self-test in place of main.asm.
     $testObject = Invoke-Assembler (Get-Item (Join-Path $PSScriptRoot 'tests\selftest.asm'))
     $testExe = Join-Path $out 'selftest.exe'
     Invoke-Linker $testExe (@($objects | Where-Object { $_ -notlike '*\main.obj' }) + $testObject)
+
+    # For tools\smoke.ps1: a winmm.dll that listens and plays nothing. The
+    # raccoon never uses it, unless someone puts it in the same folder.
+    $ears = Join-Path $out 'ears'
+    New-Item -ItemType Directory -Force $ears | Out-Null
+    $earsObject = Invoke-Assembler (Get-Item (Join-Path $PSScriptRoot 'tests\ears.asm'))
+    & $tools.Link /NOLOGO /WX /DLL /NOENTRY /NODEFAULTLIB /MACHINE:X64 /OPT:REF /EXPORT:PlaySoundA "/LIBPATH:$($tools.Libs)" "/OUT:$ears\winmm.dll" $earsObject $libraries | Out-Host
+    if ($LASTEXITCODE -ne 0) { throw 'Linking the listening winmm.dll failed.' }
+
     $process = Start-Process $testExe -PassThru -Wait
     if ($process.ExitCode -ne 0) { throw "Self-test: check $($process.ExitCode) failed. See tests\selftest.asm." }
     Write-Host 'Tested  every self-test check passed'
