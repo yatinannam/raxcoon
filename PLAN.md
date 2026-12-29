@@ -39,13 +39,15 @@ Decisions, and why:
 - **Windows only.** Windows 10 and 11, x64. No WSL, no Linux tools.
 - **Assembly only** for the program. PowerShell is allowed for build, sprite conversion and test scripts.
 - **No C runtime and no third-party libraries.** Link with `/NODEFAULTLIB`.
-- **Size target:** under 20 KB for the release `.exe`. Print the size on every build. This is a goal, not a measured fact, so report the real number.
+- **Size target:** under 20 KB for the release `.exe`, not counting recorded sounds, and under 50 KB for those. Print both on every build. This is a goal, not a measured fact, so report the real number.
 - **CPU target:** under 1% while walking, near 0% while asleep.
 - **Never run as administrator.**
 - **Only listed Windows functions.** `src/allowed-imports.txt` names every function the program may use. The build fails and deletes the `.exe` if it finds another. Never list `LoadLibrary` or `GetProcAddress`, and never use the raw `syscall` instruction, because both get around the list.
 - **Privacy:** no network, no keyboard or mouse hooks, no reading of window titles or contents. The program needs only window positions, cursor position and idle time.
+- **DLLs only from the Windows folder.** Otherwise a DLL planted next to the `.exe` would run instead. The build checks this too.
 - **No packers** such as UPX or Crinkler. Small unsigned assembly programs already risk antivirus false positives, and packing makes that worse. Never tell users to turn off antivirus.
 - **Original art only.** Do not copy sprites or characters from other games or desktop pets.
+- **Sounds** are home-made, or recordings whose licence allows it: CC0, or CC BY with credit. Write down where each one comes from in `docs/sound.md`. No computer beeps.
 - Everything must be free, with no card needed.
 
 ## Safety
@@ -81,13 +83,16 @@ raxcoon/
     tray.asm           tray icon and menu
     box.asm            the cardboard box, and dragging it
     game.asm           rounds, snacks, bin, timer and score
+    sound.asm          makes some sounds, and plays all of them
     win64.inc          constants, structures, macros
     pet.inc            facts about the raccoon and box that several files need
     raxcoon.rc         version info, icon, manifest
     raxcoon.manifest   PerMonitorV2 DPI awareness, asInvoker
     allowed-imports.txt  the only Windows functions the program may use
   sprites/*.txt        text-grid pixel art, and palette.txt with the colours
+  sounds/*.wav         recordings, packed
   tests/selftest.asm   a separate test program, see Testing
+  tests/ears.asm       a winmm.dll that only listens, for the sandbox
   tools/sprites.ps1    turns sprites/*.txt into sprites.inc, in the build folder
   tools/smoke.ps1      starts the program in a virtual machine and checks it
   docs/                one page per source file
@@ -203,6 +208,12 @@ Moving sprites for idle, walk, fall, land, sit and sleep. Show me the art as an 
 
 Done when: feet touch the surface in every frame, and both directions look right.
 
+### 5b. Make some noise
+
+Footsteps, a squeak, a flop, and tunes for playing, winning and losing. Show me the sounds before wiring them in. A Sound switch in the tray menu.
+
+Done when: the right sound starts at the right moment, no footstep ever cuts off a tune, and the switch silences everything.
+
 ### 6. The full game, then personality
 
 - **6a.** Several snacks, score, snacks dropped after a long fall, and more boxes when few windows are open.
@@ -230,7 +241,7 @@ Done when: a clean clone builds with one command.
 
 ### Ideas for later, not now
 
-Climbing window sides, stealing a dropped file icon as a pretend toy (never touch the real file), several raccoons, sounds, seasonal hats.
+Climbing window sides, stealing a dropped file icon as a pretend toy (never touch the real file), several raccoons, seasonal hats.
 
 ## Testing
 
@@ -257,3 +268,4 @@ Desktop pets are an old idea. The eSheep remake, for example, already falls to t
 - [x] 3. Stand on windows, and a cardboard box
 - [x] 4. A rough round
 - [x] 5. Become a raccoon
+- [x] 5b. Make some noise

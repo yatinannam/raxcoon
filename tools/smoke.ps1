@@ -386,13 +386,31 @@ function Start-Pet($Path) {
 # The numbers in src\pet.inc.
 $recordings = @{ 3 = 'nap'; 4 = 'fall'; 6 = 'hop'; 7 = 'grab'; 8 = 'yay'; 9 = 'aww'; 10 = 'play' }
 
-# These machines have no loudspeakers. So copy the raccoon to a folder with a
-# winmm.dll that writes down what it should play. See tests\ears.asm.
-function Copy-WithEars($Path) {
-    $folder = Join-Path $env:TEMP "raxcoon-ears-$PID"
+# These machines have no loudspeakers. So build.ps1 -Test makes another raccoon,
+# with a winmm.dll that writes down what it should play. See tests\ears.asm.
+function Get-ListeningCopy($Path) {
+    $folder = Join-Path (Split-Path $Path) 'ears'
+    Remove-Item (Join-Path $folder 'heard.bin') -ErrorAction SilentlyContinue
+    Join-Path $folder 'raxcoon.exe'
+}
+
+# The real raccoon must not fall for that. Put the same winmm.dll next to it.
+function Assert-IgnoresStrangers($Path) {
+    $folder = Join-Path $env:TEMP "raxcoon-stranger-$PID"
     $null = New-Item -ItemType Directory $folder
     Copy-Item $Path, (Join-Path (Split-Path $Path) 'ears\winmm.dll') $folder
-    Join-Path $folder 'raxcoon.exe'
+    $process = Start-Pet (Join-Path $folder 'raxcoon.exe')
+    try {
+        Wait-Briefly 2000
+        $process.Refresh()
+        $used = @($process.Modules | Where-Object { $_.ModuleName -eq 'winmm.dll' }).FileName
+        Assert ($used -and $used -like "$env:SystemRoot\*") "It loaded this winmm.dll: $used."
+        Assert (-not (Test-Path (Join-Path $folder 'heard.bin'))) 'It used the winmm.dll from its own folder.'
+        Write-Host 'Safe    it ignores a strange winmm.dll in its own folder'
+    }
+    finally {
+        if (-not $process.HasExited) { $process.Kill() }
+    }
 }
 
 # Everything it wanted to play so far. Time is in seconds, on the same clock as
@@ -938,7 +956,8 @@ function Test-Poses($Path) {
         }
         Assert ($resting[-1].Name -ne '?') 'It matches none of the drawings.'
         $known = @($resting | Where-Object { $_.Name -ne '?' })
-        Assert (@($known | Where-Object { $_.Feet -ne $floor -or $_.Left }).Count -eq 0) 'Its feet left the floor, or it turned around.'
+        $odd = @($known | Where-Object { $_.Feet -ne $floor -or $_.Left } | ForEach-Object { '{0} at {1:N2} seconds, feet at {2}, turned {3}' -f $_.Name, $_.Time, $_.Feet, $_.Left })
+        Assert ($odd.Count -eq 0) "Its feet left the floor at $floor, or it turned around: $($odd -join '; ')."
         foreach ($name in 'idle', 'blink', 'glance') { Assert ($name -in $known.Name) "It never did this: $name." }
         Assert (@($known | Where-Object { $_.Name -notin 'land', 'idle', 'blink', 'glance' }).Count -eq 0) 'It did something else while standing around.'
         Write-Host 'Idles   blinking and glancing, with its feet on the floor in every picture'
@@ -1306,14 +1325,14 @@ function Test-Frozen($Path) {
 }
 
 switch ($Check) {
-    'Behaviour' { Assert-Recordings $Exe; Test-Behaviour $Exe }
+    'Behaviour' { Assert-Recordings $Exe; Assert-IgnoresStrangers $Exe; Test-Behaviour $Exe }
     'Gravity' { Test-Gravity $Exe }
     'Windows' { Test-Windows $Exe }
     'Box' { Test-Box $Exe }
-    'Poses' { Test-Poses (Copy-WithEars $Exe) }
-    'Win' { Test-Win (Copy-WithEars $Exe) }
-    'Lose' { Test-Lose (Copy-WithEars $Exe) }
-    'Tray' { Test-Tray (Copy-WithEars $Exe) }
-    'Stays' { Test-Stays (Copy-WithEars $Exe) }
+    'Poses' { Test-Poses (Get-ListeningCopy $Exe) }
+    'Win' { Test-Win (Get-ListeningCopy $Exe) }
+    'Lose' { Test-Lose (Get-ListeningCopy $Exe) }
+    'Tray' { Test-Tray (Get-ListeningCopy $Exe) }
+    'Stays' { Test-Stays (Get-ListeningCopy $Exe) }
     'Frozen' { Test-Frozen $Exe }
 }

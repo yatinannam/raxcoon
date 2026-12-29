@@ -7,10 +7,10 @@ Scripts: [build.ps1](../build.ps1), [tools/sprites.ps1](../tools/sprites.ps1), [
 1. Finds the assembler, linker and Windows SDK.
 2. Turns [the drawings](sprites.md) into data.
 3. Assembles every `.asm` file in `src`. Warnings count as errors.
-4. Compiles `raxcoon.rc`, which puts the manifest inside the `.exe`.
+4. Compiles `raxcoon.rc`, which puts the manifest and [the recordings](sound.md) inside the `.exe`.
 5. Links everything with no C runtime.
 6. Runs the permission check below.
-7. Prints the size.
+7. Prints the size, with and without the recordings.
 
 It starts the raccoon only if you pass `-Run`.
 
@@ -20,7 +20,7 @@ Output goes to `%LOCALAPPDATA%\raxcoon\build`. The project may live in a synced 
 
 ## The self-test
 
-`build.ps1 -Test` also builds a second program from the same code, with [tests/selftest.asm](../tests/selftest.asm) in place of `main.asm`. It runs [the physics](physics.md) on made-up numbers: a fall at 10,000 pixels per step, a floor that rises, positions above the top of the screen. It makes up windows too, and checks landing on them, riding on them, falling off them, and what happens when there are too many. It also draws a tiny test sprite into memory, both ways round, and checks the corners. Then it plays rounds of [the game](game.md): one it wins, one it loses, and a thousand more to see that the snack never turns up in a silly place. Last, it walks [the brain](brain.md) through every state, two minutes of waiting included, and checks that the feet touch the ground in every picture. It opens no window. If a check fails, the build says which one.
+`build.ps1 -Test` also builds a second program from the same code, with [tests/selftest.asm](../tests/selftest.asm) in place of `main.asm`. It runs [the physics](physics.md) on made-up numbers: a fall at 10,000 pixels per step, a floor that rises, positions above the top of the screen. It makes up windows too, and checks landing on them, riding on them, falling off them, and what happens when there are too many. It also draws a tiny test sprite into memory, both ways round, and checks the corners. Then it plays rounds of [the game](game.md): one it wins, one it loses, and a thousand more to see that the snack never turns up in a silly place. Last, it walks [the brain](brain.md) through every state, two minutes of waiting included, and checks that the feet touch the ground in every picture. It also checks [the home-made sounds](sound.md), and that the right one starts at the right step. It listens instead of playing them. It opens no window. If a check fails, the build says which one.
 
 It is a separate program so that no test code ends up inside the raccoon.
 
@@ -31,6 +31,10 @@ A normal program can only reach files, the registry or the network by calling Wi
 We tested it by adding a call to `DeleteFileA`. The build refused, and no program was left behind.
 
 It protects against mistakes. It would not stop code written to hide, which is why the plan bans the tricks that would get around it.
+
+## Only DLLs from Windows
+
+A program is made of itself and the DLLs it asks for. Windows looks for those next to the `.exe` first, so in a downloads folder, a planted `winmm.dll` would run instead of the real one. The build tells Windows to look only in its own folder, checks that this really ended up in the `.exe`, and deletes the `.exe` if not.
 
 ## The sandbox
 
@@ -45,6 +49,8 @@ Every push to `main` starts twenty new Windows virtual machines at GitHub, one f
 - uses at most 100 ms of processor time in 3 idle seconds, and keeps responding
 - closes when asked, with exit code 0
 
+It also takes every recording out of the `.exe` and lets Windows unpack it. And it puts a strange `winmm.dll` next to the raccoon, which the raccoon must ignore.
+
 **Gravity.** It records a fall and works out the gravity from it, which must be within 5% of 2,250 pixels per second every second. It checks that the pet moves at least 50 times a second, lands exactly on the taskbar, and then lies still. Then it docks a bar above the taskbar, which raises the floor, and takes it away again. The pet must follow both times.
 
 **Windows.** It opens an ordinary window and checks that the raccoon:
@@ -58,27 +64,32 @@ Every push to `main` starts twenty new Windows virtual machines at GitHub, one f
 
 **Box.** With every window minimised, it checks that the box drops in and matches [its drawing](box.md). Then it drags the box with real mouse movements. The raccoon must hop on when the box is pushed into it, and ride up, down and sideways. With the raccoon on it, the box must be heavy. Focus must not change. Last, the box must leave a few seconds after a window opens, and come back when it closes.
 
-**Poses.** It keeps looking at the raccoon on the screen and compares what it sees with every drawing, in both directions. The raccoon must wave its arms on the way down, lie flat for a moment, and then stand there blinking and glancing, with its feet on the floor in every picture. Pushed onto the box, it must sit.
+**Poses.** It keeps looking at the raccoon on the screen and compares what it sees with every drawing, in both directions. The raccoon must wave its arms on the way down, lie flat for a moment, and then stand there blinking and glancing, with its feet on the floor in every picture. Pushed onto the box, it must sit. The flop has to come within a tenth of a second of the picture.
 
-**Win.** It plays a round the way a person would. It chooses Play, pushes the box into the raccoon, lifts it to the snack with the mouse, lets go, and waits for the raccoon to find the bin. It reads the countdown from the screen, dot by dot, and the sign has to say YAY.
+**Win.** It plays a round the way a person would. It chooses Play, pushes the box into the raccoon, lifts it to the snack with the mouse, lets go, and waits for the raccoon to find the bin. It reads the countdown from the screen, dot by dot, and the sign has to say YAY. The sounds have to tell the same story: play, hop, grab, yay, and steps 0.27 seconds apart.
 
 **Lose.** It chooses Play and then does nothing. The raccoon must walk at 120 pixels per second, turn at the sides, face the way it goes, and move its feet. Opening the menu must pause the round. After 60 seconds, not counting that pause, the sign has to say AWW. Then the snack and the bin must leave, and the raccoon must come to rest.
 
 **Tray.** With real clicks on the real taskbar, it checks that:
 
 - right-clicking the icon opens the menu, and clicking elsewhere closes it
+- Sound goes off and on again, and its check mark too
 - a second copy leaves at once, with exit code 3, and the first one stays
 - the icon comes back after the taskbar crashes
 - Quit ends the program and leaves no icon behind
 
-**Stays.** It leaves the pet alone for two minutes, 20 seconds of them with the menu open. The watchdog must not end a healthy raccoon. Then the raccoon must fall asleep, breathe, use at most 0.5% of one processor core, and wake up when someone chooses Play.
+**Stays.** It leaves the pet alone for two minutes, 20 seconds of them with the menu open. The watchdog must not end a healthy raccoon. Then the raccoon must fall asleep with a single rustle, breathe, use at most 0.5% of one processor core, and wake up when someone chooses Play.
 
 **Frozen.** It freezes the main thread and confirms the program has stopped responding. The watchdog must end it within about 15 seconds.
 
-All except Frozen also save a picture of what they saw. Open the run in the Actions tab and download one of the `desktop` files.
+### How to listen without ears
+
+These machines have no loudspeakers. So Poses, Win, Lose, Tray and Stays use a second raccoon, made of the same parts, that is allowed to load a DLL from its own folder. There it finds a stand-in for `winmm.dll`, the part of Windows that plays sounds. The stand-in comes from [tests/ears.asm](../tests/ears.asm), and it writes down what it was asked to play, and when. The other checks use the real raccoon and the real `winmm.dll`.
+
+All except Frozen also save a picture of what they saw. Open the run in the Actions tab and download one of the `desktop` files. Win also saves the three home-made sounds.
 
 `tools/smoke.ps1` does the checking. It refuses to run on a normal PC unless given `-OnThisPc`, because it moves the mouse and types. Only Behaviour and Frozen can run that way. The others change settings or minimise windows, so they refuse even then.
 
 ## What the sandbox cannot tell us
 
-Whether the raccoon is fun, or annoying to have around. That needs a person and a desktop. A Windows virtual machine in VirtualBox gives you that without using your real desktop.
+Whether the raccoon is fun, sounds nice, or is annoying to have around. That needs a person and a desktop. A Windows virtual machine in VirtualBox gives you that without using your real desktop.

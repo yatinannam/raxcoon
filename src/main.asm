@@ -20,11 +20,20 @@ EXTERN trayIcon:NOTIFYICONDATA
 
 CHECK_EVERY_MS  EQU 5000                ; how often the watchdog looks
 PATIENCE_MS     EQU 10000               ; how long it waits for an answer
+LOAD_CONFIG_SIZE EQU 112                ; as much of that structure as we need
 
 .const
 
 ; "Local\" means one per logged-in user, not one per computer.
 onlyOneName     DB "Local\RaxcoonIsHome", 0
+
+; Windows looks for the DLLs of a program next to the .exe first. In a downloads
+; folder, that could be anybody's DLL. The linker looks for this name, and
+; build.ps1 lets it fill in "only from the Windows folder". The rest stays 0.
+PUBLIC _load_config_used
+ALIGN 8
+_load_config_used DD LOAD_CONFIG_SIZE
+                DB LOAD_CONFIG_SIZE - 4 DUP (0)
 
 ; .data? is memory that starts out as zeros. It takes no room in the .exe.
 .data?

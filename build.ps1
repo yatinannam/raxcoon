@@ -110,10 +110,22 @@ function Invoke-Assembler($File) {
     $obj
 }
 
+# The DLLs may only come from the Windows folder. Without this, Windows would
+# prefer one that lies next to the .exe. It needs _load_config_used in main.asm.
+$systemDllsOnly = '/DEPENDENTLOADFLAG:0x800'
+
+function Assert-SystemDllsOnly($Dumpbin, $Exe) {
+    $config = & $Dumpbin /nologo /loadconfig $Exe
+    if (-not ($config -match '^\s+0800 Dependent Load Flag')) {
+        Remove-Item $Exe
+        throw 'Deleted the .exe. It would load DLLs from its own folder.'
+    }
+}
+
 $libraries = 'kernel32.lib', 'user32.lib', 'gdi32.lib', 'shell32.lib', 'dwmapi.lib', 'winmm.lib'
 
-function Invoke-Linker($Target, $Inputs) {
-    & $tools.Link @linkFlags "/OUT:$Target" $Inputs $libraries | Out-Host
+function Invoke-Linker($Target, $Inputs, $Extra) {
+    & $tools.Link @linkFlags $Extra "/OUT:$Target" $Inputs $libraries | Out-Host
     if ($LASTEXITCODE -ne 0) { throw "Linking $Target failed." }
     Assert-AllowedImports $tools.Dumpbin $Target (Join-Path $src 'allowed-imports.txt')
 }
@@ -127,7 +139,8 @@ $resources = Join-Path $out 'raxcoon.res'
 if ($LASTEXITCODE -ne 0) { throw 'Compiling resources failed.' }
 
 Write-Host ''
-Invoke-Linker $exe (@($objects) + $resources)
+Invoke-Linker $exe (@($objects) + $resources) $systemDllsOnly
+Assert-SystemDllsOnly $tools.Dumpbin $exe
 
 $size = (Get-Item $exe).Length
 Write-Host "Built   $exe"
@@ -140,13 +153,15 @@ if ($Test) {
     $testExe = Join-Path $out 'selftest.exe'
     Invoke-Linker $testExe (@($objects | Where-Object { $_ -notlike '*\main.obj' }) + $testObject)
 
-    # For tools\smoke.ps1: a winmm.dll that listens and plays nothing. The
-    # raccoon never uses it, unless someone puts it in the same folder.
+    # For tools\smoke.ps1: a winmm.dll that listens and plays nothing, and a
+    # raccoon that uses it. This one is made of the same parts as the real one,
+    # but it may load a DLL that lies next to it. Never give it to anybody.
     $ears = Join-Path $out 'ears'
     New-Item -ItemType Directory -Force $ears | Out-Null
     $earsObject = Invoke-Assembler (Get-Item (Join-Path $PSScriptRoot 'tests\ears.asm'))
     & $tools.Link /NOLOGO /WX /DLL /NOENTRY /NODEFAULTLIB /MACHINE:X64 /OPT:REF /EXPORT:PlaySoundA "/LIBPATH:$($tools.Libs)" "/OUT:$ears\winmm.dll" $earsObject $libraries | Out-Host
     if ($LASTEXITCODE -ne 0) { throw 'Linking the listening winmm.dll failed.' }
+    Invoke-Linker "$ears\raxcoon.exe" (@($objects) + $resources)
 
     $process = Start-Process $testExe -PassThru -Wait
     if ($process.ExitCode -ne 0) { throw "Self-test: check $($process.ExitCode) failed. See tests\selftest.asm." }
