@@ -7,7 +7,7 @@ Source: [src/sprites.asm](../src/sprites.asm). Drawings: the text files in [spri
 ## From drawing to screen
 
 1. **The drawing** is a text file, 32 letters across and 32 down. Each letter is a colour from the palette, and a dot is see-through.
-2. **The build** runs `tools/sprites.ps1`, which swaps each letter for a number from 0 to 15 and packs two of them into every byte. Each drawing takes 512 bytes. Stored as full colours, it would take 4,096.
+2. **The build** runs `tools/sprites.ps1`, which packs the drawing. Neighbouring pixels are often the same, so instead of every pixel it writes "this colour, so many times". The colour goes in one half of a byte and the count in the other. All 14 drawings together take 3,833 bytes. Stored as full colours, they would take 57,344.
 3. **The program** unpacks it with `drawSprite`, at twice its size, because 32 pixels is tiny on a modern screen.
 
 ## Change the raccoon
@@ -18,7 +18,7 @@ Edit `sprites/idle.txt` in any text editor. To see an enlarged picture without s
 .\tools\sprites.ps1 -Picture $env:TEMP\raccoon.png
 ```
 
-For the others, add `-Name walk`, `-Name box`, `-Name snack` or `-Name bin`. `walk.txt` is the raccoon in the middle of a step.
+For the others, add `-Name` and the name of the file, such as `-Name sleep1`. Which drawing is shown when is up to [the brain](brain.md). The moving pictures in the README are made from the same files.
 
 A wrong letter or a row of the wrong length stops the build, and the message says which row.
 
@@ -28,9 +28,11 @@ A wrong letter or a row of the wrong length stops the build, and the message say
 - **Output:** none
 - **Calls:** nothing
 
-Goes through the sprite one pixel at a time. For each one it fetches the right half of a byte, looks up the colour with that number, and writes it four times, as a block of two by two.
+Goes through the picture one pixel at a time. When a colour has run out, it fetches the next byte: which colour now, and how many. Each pixel is written four times, as a block of two by two.
 
-To mirror a sprite, it reads each row backwards. There is no second set of drawings for walking left.
+It counts the pixels itself, so it always stops at the end of the picture, even if a sprite were broken.
+
+To mirror a sprite, it fills each row from the other end. There is no second set of drawings for walking left.
 
 ## drawText
 

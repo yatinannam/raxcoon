@@ -1,8 +1,10 @@
 # game.asm
 
-Source: [src/game.asm](../src/game.asm). Uses [win64.inc](win64.md), [physics.asm](physics.md), [box.asm](box.md), [window.asm](window.md), [sprites.asm](sprites.md) and [clock.asm](clock.md). Called by [main.asm](main.md), [tray.asm](tray.md) and [physics.asm](physics.md).
+Source: [src/game.asm](../src/game.asm). Uses [win64.inc](win64.md), [physics.asm](physics.md), [box.asm](box.md), [window.asm](window.md), [sprites.asm](sprites.md), [brain.asm](brain.md) and [clock.asm](clock.md). Called by [main.asm](main.md), [tray.asm](tray.md) and [physics.asm](physics.md).
 
 Trash Night: one raccoon, one snack, one bin, 60 seconds.
+
+![The raccoon, with a doughnut on its head, walking toward a bin with a sign that says 42](round.png)
 
 ## How a round goes
 
@@ -61,7 +63,7 @@ Stirs a number with itself, three times. The method is called xorshift. It is no
 - **Output:** the raccoon
 - **Calls:** `keepOnScreen` in [physics.asm](physics.md)
 
-Moves the raccoon sideways and swaps its two pictures, so that the feet move. It does not check for edges. [physics.asm](physics.md) notices when there is nothing left to stand on.
+Moves the raccoon sideways, if [the brain](brain.md) says it is walking, and keeps track of its patience with the box. It does not check for edges. [physics.asm](physics.md) notices when there is nothing left to stand on.
 
 ## updateGame
 

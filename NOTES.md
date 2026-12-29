@@ -339,3 +339,42 @@ Code: [src/game.asm](src/game.asm), and `drawText` in [src/sprites.asm](src/spri
 ### Your turn
 
 Look for `YOUR TURN` in `src/game.asm`. Make the raccoon run once it has the snack, and then decide whether that made the game better. The robot that plays the game in the sandbox does not mind.
+
+## Milestone 5: become a raccoon
+
+Code: [src/brain.asm](src/brain.asm), and `drawSprite` in [src/sprites.asm](src/sprites.asm). Walkthroughs: [docs/brain.md](docs/brain.md) and [docs/sprites.md](docs/sprites.md).
+
+### What is new
+
+**A table instead of ifs.** The raccoon has six states now. Written as jumps, the rules for getting from one to the next would be spread all over the file. So they are data: seven lines of four bytes, and one short loop that looks for the first line that fits. To change its character, change the table.
+
+**One bit per fact.** "In the air", "on a box", "bored" and three more fit in one register. Checking a whole set of them takes one instruction:
+
+```asm
+test    [r10].RULE.unless, r8b      ; do these two have any bit in common?
+jnz     nextRule                    ; yes, so this rule does not fit
+```
+
+**Saying it shorter.** Most pixels look like their neighbour. "Dark grey, nine times" takes one byte. Nine dark grey pixels take four and a half. This is run-length encoding, and it squeezes 14 drawings into the room that seven and a half would have needed.
+
+**New instructions:**
+
+| Instruction | Meaning |
+|---|---|
+| `shl eax, cl` | Shift by a number that is only known while running. It has to be in `cl` |
+| `not eax` | Flip every bit |
+| `test a, b` | Like `and`, but keep only the flags |
+| `movsx ecx, word` | Copy 2 bytes into 4, and keep the sign |
+| `cmovb` | Like `cmovl`, but for numbers that have no sign |
+
+### The bug we avoided
+
+**A raccoon that hardly ever blinks.** When nothing moves, the program sleeps for up to a second. The clock then says "take one step", so that the world does not jump. For gravity that is right. But the brain counts steps to know when to blink, and it would have counted one for every second that passed. Three seconds between blinks would have become three minutes, and two minutes until bedtime would have become two hours. Now the clock gives two answers: how far the world may move, and how long it really was.
+
+### The bug we hit
+
+**Two names that were one.** The assembler does not care about capital letters. A constant called `QUIET` and a label called `quiet` are the same name to it, and it refused to build. That is why the states are called `IS_SLEEPING` and not `SLEEP`: Windows already has a function called `Sleep`.
+
+### Your turn
+
+Look for `YOUR TURN` in `src/brain.asm`. Draw a wink and put it in the film. There is no code to write, and that is the point.

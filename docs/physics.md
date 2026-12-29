@@ -1,6 +1,6 @@
 # physics.asm
 
-Source: [src/physics.asm](../src/physics.asm). Uses [win64.inc](win64.md), [clock.asm](clock.md), [world.asm](world.md), [box.asm](box.md), [game.asm](game.md) and [window.asm](window.md). Called by [main.asm](main.md).
+Source: [src/physics.asm](../src/physics.asm). Uses [win64.inc](win64.md), [clock.asm](clock.md), [world.asm](world.md), [box.asm](box.md), [brain.asm](brain.md), [game.asm](game.md) and [window.asm](window.md). Called by [main.asm](main.md).
 
 Gravity, landing, and riding on windows.
 
@@ -73,7 +73,7 @@ Asks for the part of the main screen that the taskbar leaves free. Its bottom ed
 
 - **Inputs:** none
 - **Output:** 0 in `eax` if it failed
-- **Calls:** `findFloor`
+- **Calls:** `findFloor`, `startFilm` in [brain.asm](brain.md)
 
 Puts the raccoon just above the top of the screen, so that it falls into view.
 
@@ -89,15 +89,15 @@ Called when Windows says that a setting or the screen changed. The taskbar may h
 
 - **Inputs:** `rcx` = an actor, `edx` = steps to take, `r8d` = 1 if the list of windows is fresh
 - **Output:** the actor
-- **Calls:** `findEntry`, `lookAt` and `isCovered` in [world.asm](world.md), `followSurface`, `physicsStep`, `showActor` in [window.asm](window.md)
+- **Calls:** `findEntry`, `lookAt` and `isCovered` in [world.asm](world.md), `followSurface`, `physicsStep`
 
-Lets one actor ride or fall, and then moves its window.
+Lets one actor ride or fall. Its window follows later, when `updateWorld` calls `showActor`.
 
 ## updateWorld
 
 - **Inputs:** none
 - **Output:** none
-- **Calls:** `stepsDue`, `scanWindows`, `tidyBox`, `carryBox`, `walkPet`, `updateActor`, `hopOnBox`, `updateGame`, `showActor`, `wakeAfter`
+- **Calls:** `stepsDue`, `scanWindows`, `tidyBox`, `carryBox`, `walkPet`, `updateActor`, `hopOnBox`, `think`, `updateGame`, `showActor`, `wakeAfter`
 
 Brings everything up to date, then decides when to wake up again. The less there is to do, the less it does:
 
@@ -105,6 +105,6 @@ Brings everything up to date, then decides when to wake up again. The less there
 |---|---|---|
 | Something is falling, or you hold the box | Every step | Every step |
 | Something stands on a window | 10 times per second | Every step, to check that one window |
-| Everything is still on the floor | Once per second | Once per second |
+| Everything is still on the floor | Once per second | Once per second, or when it is time to blink |
 
 During a round it always wakes up for every step.

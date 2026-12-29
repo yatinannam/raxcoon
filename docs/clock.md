@@ -23,12 +23,14 @@ Starts counting from this moment. Used when the pet starts to move after a rest.
 ## stepsDue
 
 - **Inputs:** none
-- **Output:** the number of steps to take now, in `eax`
+- **Output:** the number of steps to take now, in `eax`, and the number that really passed, in `edx`
 - **Calls:** `QueryPerformanceCounter`
 
 Divides the time since the last step by the length of a step. Whatever is left over stays on the clock for next time.
 
 If more than a tenth of a second was missed, it gives up on catching up and returns 1. This happens after the computer wakes from sleep, or after the tray menu was open. Without it, the pet would make one giant leap.
+
+It also happens on purpose. When all is still, we sleep for up to a second at a time. That is why there is a second answer: the world takes one step, but [the brain](brain.md) hears how long it really was, and knows when to blink.
 
 ## wakeAfter
 
@@ -36,4 +38,4 @@ If more than a tenth of a second was missed, it gives up on catching up and retu
 - **Output:** none
 - **Calls:** `QueryPerformanceCounter`, `SetWaitableTimer`
 
-Sets the timer for the exact moment when that many steps are due. While something moves, that is 1. When all is still, it is 60, a whole second.
+Sets the timer for the exact moment when that many steps are due. While something moves, that is 1. When all is still, it is up to 60, a whole second.
