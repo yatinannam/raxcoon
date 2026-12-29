@@ -1,8 +1,8 @@
 # tray.asm
 
-Source: [src/tray.asm](../src/tray.asm). Uses [win64.inc](win64.md), `openWindow` from [window.asm](window.md) and `startRound` from [game.asm](game.md). Called by [main.asm](main.md).
+Source: [src/tray.asm](../src/tray.asm). Uses [win64.inc](win64.md), [window.asm](window.md), [game.asm](game.md) and [sound.asm](sound.md). Called by [main.asm](main.md).
 
-The icon near the clock, and its menu with Play and Quit. Quit is the way out of the program, so the rule here is: no icon, no raccoon.
+The icon near the clock, and its menu with Play, Sound and Quit. Quit is the way out of the program, so the rule here is: no icon, no raccoon.
 
 ## createTray
 
@@ -26,9 +26,9 @@ Takes the icon away. Without this it would stay until the mouse passed over it.
 
 - **Inputs:** none
 - **Output:** none
-- **Calls:** `GetCursorPos`, `SetForegroundWindow`, `TrackPopupMenu`, `PostMessageA`, `startRound`, `PostQuitMessage`
+- **Calls:** `GetCursorPos`, `SetForegroundWindow`, `TrackPopupMenu`, `PostMessageA`, `startRound`, `switchSound`, `CheckMenuItem`, `PostQuitMessage`
 
-Opens the menu at the mouse and waits for a choice. Everything else stands still while the menu is open. Play starts a round of [the game](game.md). Quit asks the loop in [main.asm](main.md) to stop.
+Opens the menu at the mouse and waits for a choice. Everything else stands still while the menu is open. Play starts a round of [the game](game.md). Sound turns [the noises](sound.md) off or on, and has a check mark while they are on. Quit asks the loop in [main.asm](main.md) to stop.
 
 ## trayProc
 

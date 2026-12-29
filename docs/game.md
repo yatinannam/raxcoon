@@ -1,6 +1,6 @@
 # game.asm
 
-Source: [src/game.asm](../src/game.asm). Uses [win64.inc](win64.md), [physics.asm](physics.md), [box.asm](box.md), [window.asm](window.md), [sprites.asm](sprites.md), [brain.asm](brain.md) and [clock.asm](clock.md). Called by [main.asm](main.md), [tray.asm](tray.md) and [physics.asm](physics.md).
+Source: [src/game.asm](../src/game.asm). Uses [win64.inc](win64.md), [physics.asm](physics.md), [box.asm](box.md), [window.asm](window.md), [sprites.asm](sprites.md), [brain.asm](brain.md), [sound.asm](sound.md) and [clock.asm](clock.md). Called by [main.asm](main.md), [tray.asm](tray.md) and [physics.asm](physics.md).
 
 Trash Night: one raccoon, one snack, one bin, 60 seconds.
 
@@ -45,7 +45,7 @@ Prepares the snack and the bin when the program starts, without showing them.
 
 - **Inputs:** none
 - **Output:** none
-- **Calls:** `nextRandom`, `showSeconds`, `showActor` in [window.asm](window.md), `ShowWindow`, `bringBox` in [box.asm](box.md)
+- **Calls:** `nextRandom`, `showSeconds`, `showActor` in [window.asm](window.md), `ShowWindow`, `bringBox` in [box.asm](box.md), `playSound` in [sound.asm](sound.md)
 
 Puts everything in place and starts the clock.
 
@@ -69,7 +69,7 @@ Moves the raccoon sideways, if [the brain](brain.md) says it is walking, and kee
 
 - **Inputs:** `ecx` = steps taken
 - **Output:** none
-- **Calls:** `showSeconds`, `isNear`, `showActor` in [window.asm](window.md), `ShowWindow`
+- **Calls:** `showSeconds`, `isNear`, `showActor` in [window.asm](window.md), `ShowWindow`, `playSound` in [sound.asm](sound.md)
 
 The referee. Counts down, notices who touched what, and ends the round.
 

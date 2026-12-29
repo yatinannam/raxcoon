@@ -6,7 +6,7 @@
 
 **A raccoon moves onto your desktop. Your open windows are the level. It wants the doughnut.**
 
-Written entirely in x64 assembly: 17,408 bytes, of which 3,377 are pictures of a raccoon.
+Written entirely in x64 assembly: 65,024 bytes, of which 3,377 are pictures of a raccoon and 45,476 are noises.
 
 ## Trash Night
 
@@ -27,6 +27,12 @@ No windows open? A cardboard box drops in. The raccoon will sit on it, because i
 | Up to something | Smells sugar | Regrets | Meant to do that | Is a box owner | Off duty |
 
 Between rounds it stands around being suspicious. After two quiet minutes, it naps.
+
+## Noises
+
+![A falling raccoon, a flat one, a doughnut, a bin that says YAY and a sleeping raccoon, each above the shape of its sound](docs/noises.png)
+
+The squeak is a real baby raccoon. The flop and the footsteps are arithmetic. Trying to sleep, or in a meeting? Click the icon near the clock, then Sound.
 
 ## House rules
 
@@ -54,7 +60,7 @@ If PowerShell refuses, use `powershell -ExecutionPolicy Bypass -File .\build.ps1
 
 ## Raccoon school
 
-**Learned:** falling, standing on windows, loving boxes, stealing one doughnut, blinking.
+**Learned:** falling, standing on windows, loving boxes, stealing one doughnut, blinking, squeaking.
 
 **Still to learn:** stealing many doughnuts, being thrown, manners.
 
@@ -63,8 +69,12 @@ If PowerShell refuses, use `powershell -ExecutionPolicy Bypass -File .\build.ps1
 
 - [PLAN.md](PLAN.md): where this is going
 - [NOTES.md](NOTES.md): what each milestone taught, for people new to assembly
-- The code, one page per file: [main](docs/main.md), [clock](docs/clock.md), [physics](docs/physics.md), [world](docs/world.md), [brain](docs/brain.md), [box](docs/box.md), [game](docs/game.md), [window](docs/window.md), [sprites](docs/sprites.md), [tray](docs/tray.md), [win64](docs/win64.md)
+- The code, one page per file: [main](docs/main.md), [clock](docs/clock.md), [physics](docs/physics.md), [world](docs/world.md), [brain](docs/brain.md), [box](docs/box.md), [game](docs/game.md), [sound](docs/sound.md), [window](docs/window.md), [sprites](docs/sprites.md), [tray](docs/tray.md), [win64](docs/win64.md)
 - [docs/build.md](docs/build.md): how it is built, checked and sandboxed
 - [graphify-out/GRAPH_REPORT.md](graphify-out/GRAPH_REPORT.md): a generated map of the docs and scripts
 
 </details>
+
+## Thanks
+
+Raccoon voice: [Raccoon Chatter](https://opengameart.org/content/raccoon-chatter) by jnargus, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), shortened and made quieter. Tunes, book and blanket: [Kenney](https://opengameart.org/users/kenney), CC0. [Which is which](docs/sound.md#credits).
