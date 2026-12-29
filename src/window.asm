@@ -1,20 +1,13 @@
 ; ============================================================================
 ; window.asm - our see-through window, and the picture in it
-;
-; Milestone 1b: a floating coloured square. It becomes a raccoon later.
 ; ============================================================================
 
 INCLUDE win64.inc
 INCLUDE pet.inc
 
 EXTERN floorChanged:PROC                ; in physics.asm
-
-CORNER_CUT      EQU 16                  ; how much to slice off each corner
-
-; A pixel is 4 bytes: alpha, red, green, blue. Alpha is how solid it is, from
-; 00 (invisible) to FF (solid).
-PET_COLOUR      EQU 0FFE08A3Ch          ; solid orange
-SEE_THROUGH     EQU 0
+EXTERN drawSprite:PROC                  ; in sprites.asm
+EXTERN spriteIdle:BYTE
 
 .const
 
@@ -160,8 +153,7 @@ paintPet PROC FRAME
     jz      done
     WINCALL SelectObject, surface, rax
 
-    mov     rcx, pixels
-    call    drawSquare
+    WINCALL drawSprite, pixels, ADDR spriteIdle
 
     ; This also gives the window its position and size.
     ; Arguments past the fourth cannot use ADDR, so load those first.
@@ -201,63 +193,6 @@ done:
     add     rsp, 48h
     ret
 movePet ENDP
-
-
-; ----------------------------------------------------------------------------
-; drawSquare - fill the picture with a square whose corners are see-through
-;
-; A pixel's distance from the nearest side, plus its distance from the nearest
-; top or bottom edge, is small only near a corner. Those pixels are left out.
-;
-; Calls nothing and uses no stack, so it needs no setup at the start.
-;
-; Inputs:  rcx = address of the first pixel
-; Output:  none
-; Changes: rax, rcx, rdx, r8 to r10, flags
-; ----------------------------------------------------------------------------
-drawSquare PROC
-    xor     r8d, r8d                    ; r8d = row, counting from the top
-
-nextRow:
-    mov     r9d, PET_SIZE - 1
-    sub     r9d, r8d                    ; r9d = distance from the bottom
-    cmp     r9d, r8d
-    cmovg   r9d, r8d                    ; the top is nearer, so use that instead
-
-    xor     edx, edx                    ; edx = column, counting from the left
-
-nextPixel:
-    mov     eax, PET_SIZE - 1
-    sub     eax, edx                    ; eax = distance from the right
-    cmp     eax, edx
-    cmovg   eax, edx                    ; the left is nearer, so use that instead
-
-    ; YOUR TURN
-    ; Make the raccoon half see-through.
-    ;   1. In PET_COLOUR, at the top, change the first FF to 80, which is half.
-    ;      Build and run. The colour comes out far too bright.
-    ;   2. Windows expects red, green and blue to be multiplied by alpha
-    ;      already. So halve each of them too: E0, 8A and 3C.
-    ; This is called premultiplied alpha. Forgetting it is the classic bug.
-
-    mov     r10d, SEE_THROUGH
-    add     eax, r9d
-    cmp     eax, CORNER_CUT
-    jl      store                       ; close to a corner: leave it see-through
-    mov     r10d, PET_COLOUR
-store:
-    mov     dword ptr [rcx], r10d
-    add     rcx, 4                      ; 4 bytes per pixel
-
-    inc     edx
-    cmp     edx, PET_SIZE
-    jl      nextPixel
-
-    inc     r8d
-    cmp     r8d, PET_SIZE
-    jl      nextRow
-    ret
-drawSquare ENDP
 
 
 ; ----------------------------------------------------------------------------

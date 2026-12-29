@@ -1,0 +1,12 @@
+# The raccoon's colours: a letter, then red, green and blue in hexadecimal.
+# A dot always means see-through. There is room for 15 colours besides the dot.
+K 25232D  outline
+M 3A3845  mask and paws
+D 565564  dark fur
+A 6F6E7E  shade under the chin
+G 8B8B9B  fur
+L B9BAC6  light fur
+W F4F1EA  face
+P D99A9A  inside of the ears
+N 121117  nose and pupils
+E FFFFFF  whites of the eyes

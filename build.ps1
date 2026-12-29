@@ -2,7 +2,8 @@
 .SYNOPSIS
     Builds raxcoon.exe.
 .DESCRIPTION
-    Assembles every src\*.asm file and links them with no C runtime.
+    Turns the drawings in the sprites folder into data, assembles every
+    src\*.asm file, and links them with no C runtime.
     Output goes to %LOCALAPPDATA%\raxcoon\build, not the source folder, because
     file-sync tools such as OneDrive can lock an .exe while it is being linked.
     After linking, checks that the .exe uses only the Windows functions listed
@@ -90,7 +91,7 @@ $exe = Join-Path $out 'raxcoon.exe'
 New-Item -ItemType Directory -Force $out | Out-Null
 
 # /WX turns warnings into errors. In assembly a warning is usually a bug.
-$asmFlags = @('/nologo', '/c', '/W3', '/WX', "/I$src")
+$asmFlags = @('/nologo', '/c', '/W3', '/WX', "/I$src", "/I$out")
 $linkFlags = @(
     '/NOLOGO', '/WX', '/NODEFAULTLIB', '/MACHINE:X64', '/SUBSYSTEM:WINDOWS',
     '/ENTRY:start', '/INCREMENTAL:NO', "/LIBPATH:$($tools.Libs)"
@@ -114,6 +115,8 @@ function Invoke-Linker($Target, $Inputs) {
     if ($LASTEXITCODE -ne 0) { throw "Linking $Target failed." }
     Assert-AllowedImports $tools.Dumpbin $Target (Join-Path $src 'allowed-imports.txt')
 }
+
+& (Join-Path $PSScriptRoot 'tools\sprites.ps1') -Out (Join-Path $out 'sprites.inc')
 
 $objects = Get-ChildItem $src -Filter *.asm | ForEach-Object { Invoke-Assembler $_ }
 

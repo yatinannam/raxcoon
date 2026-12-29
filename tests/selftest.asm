@@ -7,7 +7,10 @@
 ; ============================================================================
 
 INCLUDE win64.inc
+INCLUDE pet.inc
 
+EXTERN drawSprite:PROC                  ; in sprites.asm
+EXTERN palette:DWORD
 EXTERN physicsStep:PROC                 ; in physics.asm
 EXTERN petY:DWORD
 EXTERN petSpeed:DWORD
@@ -32,6 +35,17 @@ EXPECT MACRO number, value, wanted
     WINCALL ExitProcess, number
   ok:
 ENDM
+
+.const
+
+; A sprite with colour 1 in its first pixel, colour 2 in its last, and nothing
+; in between.
+testSprite      DB 10h, SPRITE_SIZE * SPRITE_SIZE / 2 - 2 DUP (0), 02h
+
+.data?
+
+picture         DWORD PET_SIZE * PET_SIZE DUP (?)
+afterPicture    DWORD ?                 ; must not be touched
 
 .code
 
@@ -77,6 +91,20 @@ start PROC FRAME
     call    fallUntilResting
     EXPECT  10, eax, 1
     EXPECT  11, petY, 500 * PIXEL
+
+    ; 12 to 17: a sprite is drawn at twice its size, with the left and right
+    ; pixels of a byte the right way round, and nothing past the end.
+    mov     afterPicture, 12345678h
+    WINCALL drawSprite, ADDR picture, ADDR testSprite
+    mov     eax, palette + 4
+    EXPECT  12, picture, eax
+    mov     eax, palette + 4
+    EXPECT  13, picture + (PET_SIZE + 1) * 4, eax
+    EXPECT  14, picture + 2 * 4, 0
+    EXPECT  15, picture + 2 * PET_SIZE * 4, 0
+    mov     eax, palette + 8
+    EXPECT  16, picture + (PET_SIZE * PET_SIZE - 1) * 4, eax
+    EXPECT  17, afterPicture, 12345678h
 
     WINCALL ExitProcess, 0
     int     3

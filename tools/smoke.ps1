@@ -148,6 +148,21 @@ function Get-Floor {
     $rect.Bottom
 }
 
+# What the pet should look like: for each letter in the drawing, a colour name
+# as Windows writes it. This reads the drawings itself and shares nothing with
+# sprites.ps1, so a mistake there shows up here.
+function Get-ExpectedLook {
+    $folder = Join-Path (Split-Path $PSScriptRoot) 'sprites'
+    $colours = New-Object 'System.Collections.Generic.Dictionary[char,string]'
+    $colours.Add('.', 'ffffffff')       # see-through, with a white window behind
+    foreach ($line in Get-Content (Join-Path $folder 'palette.txt') | Where-Object { $_ -notlike '#*' }) {
+        $colours.Add($line[0], 'ff' + $line.Substring(2, 6).ToLower())
+    }
+    foreach ($row in Get-Content (Join-Path $folder 'idle.txt') | Where-Object { $_ -notlike '#*' }) {
+        , @($row.ToCharArray() | ForEach-Object { $colours[$_] })
+    }
+}
+
 function Test-Behaviour($Path) {
     # An ordinary window for the pet to land in front of, standing in for
     # Notepad. Its lower edge is hidden behind the taskbar.
@@ -188,23 +203,29 @@ function Test-Behaviour($Path) {
         Assert ($width -eq 64 -and $height -eq 64) "It is $width x $height pixels, expected 64 x 64."
 
         $image = Save-Desktop $Screenshot
-        $middle = $image.GetPixel($rect.Left + 32, $rect.Top + 32).Name
-        Assert ($middle -eq 'ffe08a3c') "The middle is $middle, expected ffe08a3c."
-        foreach ($corner in @(2, 2), @(61, 2), @(2, 61), @(61, 61)) {
-            $colour = $image.GetPixel($rect.Left + $corner[0], $rect.Top + $corner[1]).Name
-            Assert ($colour -eq 'ffffffff') "The corner at $corner is $colour, expected the white window behind it."
+        $expected = @(Get-ExpectedLook)
+        $wrong = 0
+        for ($y = 0; $y -lt 64; $y++) {
+            for ($x = 0; $x -lt 64; $x++) {
+                $colour = $image.GetPixel($rect.Left + $x, $rect.Top + $y).Name
+                $want = $expected[$y -shr 1][$x -shr 1]
+                if ($colour -ne $want -and $wrong++ -eq 0) { $first = "At $x, $y it is $colour, expected $want." }
+            }
         }
-        Write-Host 'Looks   solid in the middle, see-through at all four corners'
+        Assert ($wrong -eq 0) "$wrong of 4096 pixels do not match sprites\idle.txt. $first"
+        Write-Host 'Looks   exactly like sprites\idle.txt, in all 4096 pixels'
 
         Click-At ($rect.Left + 2) ($rect.Top + 2)
         Assert ($script:clicksBelow -eq 1) 'A click on a see-through corner did not reach the window below.'
-        Click-At ($rect.Left + 32) ($rect.Top + 32)
-        Assert ($script:clicksBelow -eq 1) 'A click on the solid middle went through to the window below.'
+        Click-At ($rect.Left + 21) ($rect.Top + 21)
+        Assert ($script:clicksBelow -eq 2) 'A click between the tail and the head did not reach the window below.'
+        Click-At ($rect.Left + 32) ($rect.Top + 45)
+        Assert ($script:clicksBelow -eq 2) 'A click on the belly went through to the window below.'
         Assert ([Native]::GetForegroundWindow() -eq $form.Handle) 'It took focus when clicked.'
         [System.Windows.Forms.SendKeys]::SendWait('still typing')
         Wait-Briefly 200
         Assert ($box.Text -eq 'still typing') "Typing was interrupted. The box says '$($box.Text)'."
-        Write-Host 'Clicks  pass through the corners, stop at the middle, never take focus'
+        Write-Host 'Clicks  pass through the gaps, stop at the raccoon, never take focus'
 
         # A good pet sits still when nothing happens.
         $process.Refresh()
