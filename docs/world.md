@@ -1,6 +1,6 @@
 # world.asm
 
-Source: [src/world.asm](../src/world.asm). Uses [win64.inc](win64.md), [physics.asm](physics.md) and [box.asm](box.md). Called by [physics.asm](physics.md).
+Source: [src/world.asm](../src/world.asm). Uses [win64.inc](win64.md), [physics.asm](physics.md), [box.asm](box.md) and [game.asm](game.md). Called by [physics.asm](physics.md).
 
 Finds the windows a raccoon can stand on. It asks Windows where they are and what kind they are. It never asks what they are called or what they show, and it never moves them.
 
@@ -18,7 +18,7 @@ What ends up where:
 | Hidden, minimised, or on another virtual desktop | No | No |
 | Click-through overlay | No | No |
 | Our own cardboard box | Yes | Yes |
-| The raccoon | No | No |
+| The raccoon, the snack and the bin | No | No |
 
 Windows that cannot be stood on still matter, because they can hide an edge that could.
 

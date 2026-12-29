@@ -77,13 +77,15 @@ start PROC FRAME
     call    createCanvas
     test    rax, rax
     jz      failed
-    call    createGame
-    test    rax, rax
-    jz      failed
     call    createBox
     test    rax, rax
     jz      failed
     call    createPet
+    test    rax, rax
+    jz      failed
+    ; A new window goes in front of the older ones. The bin has to come after
+    ; the raccoon, or a big furry head would hide the countdown.
+    call    createGame
     test    rax, rax
     jz      failed
     call    resetClock

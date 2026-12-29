@@ -1,8 +1,8 @@
 # tray.asm
 
-Source: [src/tray.asm](../src/tray.asm). Uses [win64.inc](win64.md) and `openWindow` from [window.asm](window.md). Called by [main.asm](main.md).
+Source: [src/tray.asm](../src/tray.asm). Uses [win64.inc](win64.md), `openWindow` from [window.asm](window.md) and `startRound` from [game.asm](game.md). Called by [main.asm](main.md).
 
-The icon near the clock, and its menu. Quit is the way out of the program, so the rule here is: no icon, no raccoon.
+The icon near the clock, and its menu with Play and Quit. Quit is the way out of the program, so the rule here is: no icon, no raccoon.
 
 ## createTray
 
@@ -26,9 +26,9 @@ Takes the icon away. Without this it would stay until the mouse passed over it.
 
 - **Inputs:** none
 - **Output:** none
-- **Calls:** `GetCursorPos`, `SetForegroundWindow`, `TrackPopupMenu`, `PostMessageA`, `PostQuitMessage`
+- **Calls:** `GetCursorPos`, `SetForegroundWindow`, `TrackPopupMenu`, `PostMessageA`, `startRound`, `PostQuitMessage`
 
-Opens the menu at the mouse and waits for a choice. Quit asks the loop in [main.asm](main.md) to stop.
+Opens the menu at the mouse and waits for a choice. Everything else stands still while the menu is open. Play starts a round of [the game](game.md). Quit asks the loop in [main.asm](main.md) to stop.
 
 ## trayProc
 

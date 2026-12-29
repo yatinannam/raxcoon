@@ -1,6 +1,6 @@
 # physics.asm
 
-Source: [src/physics.asm](../src/physics.asm). Uses [win64.inc](win64.md), [clock.asm](clock.md), [world.asm](world.md), [box.asm](box.md) and [window.asm](window.md). Called by [main.asm](main.md).
+Source: [src/physics.asm](../src/physics.asm). Uses [win64.inc](win64.md), [clock.asm](clock.md), [world.asm](world.md), [box.asm](box.md), [game.asm](game.md) and [window.asm](window.md). Called by [main.asm](main.md).
 
 Gravity, landing, and riding on windows.
 
@@ -39,7 +39,7 @@ Moves the actor along with the window. It falls off if the window:
 
 - is gone, or has no room left above it
 - moved more than 100 pixels in one step
-- is no longer under its feet
+- is no longer under its feet, because one of them moved, or [the raccoon walked](game.md) off the edge
 
 If only one side of the window moved, the window was resized, and the actor stays where it is.
 
@@ -57,7 +57,7 @@ Stops at the left and right edges of the main screen. A window dragged off the s
 - **Output:** the raccoon
 - **Calls:** `lookAt` in [world.asm](world.md)
 
-If the box gets pushed into the raccoon, the raccoon hops onto the middle of it.
+If the box gets pushed into the raccoon, or the raccoon walks into the box, it hops onto the middle of it. During a round it ignores the box for 3 seconds after leaving it.
 
 ## findFloor
 
@@ -89,7 +89,7 @@ Called when Windows says that a setting or the screen changed. The taskbar may h
 
 - **Inputs:** `rcx` = an actor, `edx` = steps to take, `r8d` = 1 if the list of windows is fresh
 - **Output:** the actor
-- **Calls:** `findEntry`, `lookAt` and `isCovered` in [world.asm](world.md), `followSurface`, `physicsStep`, `moveActor`
+- **Calls:** `findEntry`, `lookAt` and `isCovered` in [world.asm](world.md), `followSurface`, `physicsStep`, `showActor` in [window.asm](window.md)
 
 Lets one actor ride or fall, and then moves its window.
 
@@ -97,7 +97,7 @@ Lets one actor ride or fall, and then moves its window.
 
 - **Inputs:** none
 - **Output:** none
-- **Calls:** `stepsDue`, `scanWindows`, `tidyBox`, `carryBox`, `updateActor`, `hopOnBox`, `moveActor`, `wakeAfter`
+- **Calls:** `stepsDue`, `scanWindows`, `tidyBox`, `carryBox`, `walkPet`, `updateActor`, `hopOnBox`, `updateGame`, `showActor`, `wakeAfter`
 
 Brings everything up to date, then decides when to wake up again. The less there is to do, the less it does:
 
@@ -106,3 +106,5 @@ Brings everything up to date, then decides when to wake up again. The less there
 | Something is falling, or you hold the box | Every step | Every step |
 | Something stands on a window | 10 times per second | Every step, to check that one window |
 | Everything is still on the floor | Once per second | Once per second |
+
+During a round it always wakes up for every step.

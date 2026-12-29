@@ -779,13 +779,25 @@ function Test-Lose($Path) {
         Write-Host "Walks   $speed pixels per second, turns at the sides, and faces where it goes"
         if ($Screenshot) { $null = Save-Desktop $Screenshot }
 
+        # Opening the menu must pause the round.
+        Open-Menu ([Native]::FindWindow('RaxcoonTray', [NullString]::Value))
+        $clock.Stop()
+        $before = (Get-PetRect).Left
+        Wait-Briefly 3000
+        Assert ((Get-PetRect).Left -eq $before) 'The raccoon walks on while the menu is open.'
+        $clock.Start()
+        [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
+        Wait-Until { -not (Test-MenuOpen) } 3 'The menu stayed open after pressing Esc.'
+        $null = [Native]::SetCursorPos(500, 100)      # away from the icon, or a tooltip covers the sign
+        Wait-Briefly 700
+
         $sign = [int](Read-Sign)
         $right = 60 - $clock.Elapsed.TotalSeconds
         Assert ([Math]::Abs($sign - $right) -le 1.5) "The sign says $sign, but $([Math]::Round($right, 1)) seconds are left."
         Wait-Until { (Read-Sign) -eq 'AWW' } (63 - $clock.Elapsed.TotalSeconds) "Time is up, but the sign says $(Read-Sign)."
         $seconds = [Math]::Round($clock.Elapsed.TotalSeconds, 1)
         Assert ($seconds -ge 58.5 -and $seconds -le 61.5) "The round lasted $seconds seconds, expected 60."
-        Write-Host "Lost    after $seconds seconds of doing nothing, and the sign says AWW"
+        Write-Host "Lost    after $seconds seconds of doing nothing, not counting a pause for the menu, and the sign says AWW"
 
         Wait-Until { -not [Native]::IsWindowVisible((Get-Bin)) -and -not [Native]::IsWindowVisible((Get-Snack)) } 6 'The bin or the snack stayed after the round.'
         Wait-Briefly 1000

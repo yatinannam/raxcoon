@@ -1,6 +1,6 @@
 # main.asm
 
-Source: [src/main.asm](../src/main.asm). Uses [win64.inc](win64.md), [clock.asm](clock.md), [physics.asm](physics.md), [box.asm](box.md), [window.asm](window.md) and [tray.asm](tray.md). Built by [build.ps1](build.md).
+Source: [src/main.asm](../src/main.asm). Uses [win64.inc](win64.md), [clock.asm](clock.md), [physics.asm](physics.md), [box.asm](box.md), [game.asm](game.md), [window.asm](window.md) and [tray.asm](tray.md). Built by [build.ps1](build.md).
 
 The program begins here, and spends its whole life in the loop below.
 
@@ -16,13 +16,13 @@ The first instruction Windows runs. There is no `main()` and no C runtime.
 
 - **Inputs:** none
 - **Output:** never returns. See the exit codes below
-- **Calls:** `CreateMutexA`, `GetLastError`, `createTray` and `removeTray` in [tray.asm](tray.md), `CreateThread`, `startClock` and `resetClock` in [clock.asm](clock.md), `startPhysics` and `updateWorld` in [physics.asm](physics.md), `createBox` in [box.asm](box.md), `createPet` in [window.asm](window.md), `PeekMessageA`, `DispatchMessageA`, `MsgWaitForMultipleObjectsEx`, `ExitProcess`
+- **Calls:** `CreateMutexA`, `GetLastError`, `createTray` and `removeTray` in [tray.asm](tray.md), `CreateThread`, `startClock` and `resetClock` in [clock.asm](clock.md), `startPhysics` and `updateWorld` in [physics.asm](physics.md), `createGame` in [game.asm](game.md), `createBox` in [box.asm](box.md), `createCanvas` and `createPet` in [window.asm](window.md), `PeekMessageA`, `DispatchMessageA`, `MsgWaitForMultipleObjectsEx`, `ExitProcess`
 
 What happens, in order:
 
 1. Check that no other raccoon is running. If one is, leave quietly.
 2. Set up the ways out: the tray icon with Quit, then the watchdog. If either fails, stop here.
-3. Start the clock, find the floor, prepare the box, and show the raccoon.
+3. Start the clock, find the floor, prepare the box, show the raccoon, and prepare the snack and the bin. New windows go in front of older ones, so this order keeps the raccoon from hiding the countdown.
 4. Run the main loop until it is time to quit.
 5. Take the icon away and exit.
 

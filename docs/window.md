@@ -1,6 +1,6 @@
 # window.asm
 
-Source: [src/window.asm](../src/window.asm). Uses [win64.inc](win64.md), [physics.asm](physics.md) and [sprites.asm](sprites.md). Called by [main.asm](main.md), [physics.asm](physics.md), [box.asm](box.md) and [tray.asm](tray.md).
+Source: [src/window.asm](../src/window.asm). Uses [win64.inc](win64.md), [physics.asm](physics.md) and [sprites.asm](sprites.md). Called by [main.asm](main.md), [physics.asm](physics.md), [box.asm](box.md), [game.asm](game.md) and [tray.asm](tray.md).
 
 Our see-through windows, and the pictures in them.
 
@@ -12,7 +12,7 @@ Our see-through windows, and the pictures in them.
 
 Opening a window takes two steps. First describe a kind of window, called a class: its pointer, and which procedure answers its messages. Then open one of that kind.
 
-The window starts out hidden, with no size and no position. We use this three times: for the raccoon, for the box, and for the hidden window behind the tray icon. The first two get a size and a picture from `createActor`.
+The window starts out hidden, with no size and no position. We use this five times: for the raccoon, the box, the snack, the bin, and the hidden window behind the tray icon. All but the last get a size and a picture from `createActor`.
 
 ## createPet
 
@@ -22,13 +22,21 @@ The window starts out hidden, with no size and no position. We use this three ti
 
 Opens the raccoon's window and shows it, without taking focus.
 
+## createCanvas
+
+- **Inputs:** none
+- **Output:** 0 in `rax` if it failed
+- **Calls:** `CreateCompatibleDC`, `CreateDIBSection`, `SelectObject`
+
+Makes one picture in memory, 64 by 64 pixels. Everything is drawn on it, one thing after another. That works because Windows copies the picture as soon as we hand it over.
+
 ## createActor
 
 - **Inputs:** `rcx` = the actor it belongs to, `rdx` = address of its name, `r8` = address of the procedure that answers its messages, `r9` = address of the sprite
 - **Output:** 0 in `rax` if anything failed
-- **Calls:** `openWindow`, `CreateCompatibleDC`, `CreateDIBSection`, `SelectObject`, `drawSprite` in [sprites.asm](sprites.md), `UpdateLayeredWindow`
+- **Calls:** `openWindow`, `paintActor`
 
-Opens a window for the raccoon or [the box](box.md), and paints a sprite in it. What makes these different from normal windows is the style:
+Opens a window for the raccoon, [the box](box.md), or [the snack and the bin](game.md). What makes these different from normal windows is the style:
 
 | Style | Effect |
 |---|---|
@@ -38,17 +46,25 @@ Opens a window for the raccoon or [the box](box.md), and paints a sprite in it. 
 | `WS_EX_TOOLWINDOW` | No taskbar button, and not in Alt+Tab |
 | `WS_EX_NOACTIVATE` | Clicking it does not take focus from what you are typing in |
 
-It makes a picture in memory, draws on it, and hands it to Windows together with the window's position and size. Windows keeps a copy, so nothing needs redrawing when another window passes in front.
+## paintActor
+
+- **Inputs:** `rcx` = an actor
+- **Output:** 0 in `rax` if it failed
+- **Calls:** `drawSprite` and `drawText` in [sprites.asm](sprites.md), `UpdateLayeredWindow`
+
+Draws the actor's sprite, and its text if it has any, and hands the picture to Windows together with the window's position and size. Windows keeps a copy, so nothing needs redrawing when another window passes in front.
 
 Windows also uses the picture to decide who gets a click. Where a pixel is fully see-through, the click goes to the window underneath.
 
-## moveActor
+## showActor
 
 - **Inputs:** `rcx` = an actor
 - **Output:** none
-- **Calls:** `UpdateLayeredWindow`
+- **Calls:** `paintActor`, `UpdateLayeredWindow`
 
-Moves the actor's window to where the actor is. If it is there already, it does nothing. The picture stays the same, so Windows only needs the new position.
+Makes the window match the actor, with as little work as possible. If the actor looks different, it gets painted. If it only moved, Windows just needs the new position. If nothing changed, nothing happens.
+
+To force a repaint, set the actor's `shownSprite` to 0. The bin does that when its sign changes.
 
 ## petProc
 

@@ -300,3 +300,42 @@ Both are the same mistake: facts from two different moments, used as if they bel
 Look for `YOUR TURN` in `src/box.asm`. Send the box away with a right click, then watch what happens when there is still nowhere to stand. This one is safe to push. The sandbox never right-clicks the box.
 
 The bounce exercise from milestone 2 is still in `src/physics.asm`. It now makes the box bounce too.
+
+## Milestone 4: a rough round
+
+Code: [src/game.asm](src/game.asm), and `drawText` in [src/sprites.asm](src/sprites.asm). Walkthroughs: [docs/game.md](docs/game.md) and [docs/sprites.md](docs/sprites.md).
+
+### What is new
+
+**A program that remembers what it is doing.** `gameState` is one number: no round, playing, or round over. Every step, `updateGame` looks at it and does what fits. This is called a state machine. It sounds grand for a number and a few jumps, but most games are built out of these.
+
+**Making up numbers.** A processor does as it is told, so it cannot be random on request. `nextRandom` takes a number and stirs it: shift it, `xor` it with itself, and do that twice more. The results look random, but the same start always gives the same sequence. We start from the clock at the moment you first choose Play. The self-test always starts from 12345, so a failure can be repeated.
+
+**Sixteen bytes at a time.** The `xmm` registers are four times as wide as `eax`. One of them holds four pixels, so `drawText` fills it with the text colour once, and then paints each row of a dot with a single instruction.
+
+**New instructions:**
+
+| Instruction | Meaning |
+|---|---|
+| `xor eax, edx` | Flip the bits of `eax` wherever `edx` has a 1 |
+| `neg eax` | Turn 5 into -5, and back |
+| `jnc label` | Jump if the last shift pushed out a 0 |
+| `movd xmm0, eax` | Copy 4 bytes into a wide register |
+| `pshufd xmm0, xmm0, 0` | Copy the first 4 bytes over all 16 |
+| `movups [rsi], xmm0` | Write all 16 bytes to memory |
+
+### Three uses of xor
+
+`xor` flips bits, and that one trick turns up three times in this milestone.
+
+- `xor pet.facingLeft, 1` turns 0 into 1 and 1 into 0. That is how the raccoon turns around.
+- `xor r11d, 31` counts backwards. The numbers 0 to 31 use five bits, and flipping all five turns 0 into 31, 1 into 30, and so on. That is how it gets drawn facing left.
+- `xor eax, eax`, which we have used since milestone 0, flips exactly the bits that are set. That always leaves 0.
+
+### The bug we hit
+
+**A head in front of the sign.** The robot in the sandbox won its first round, looked at the sign to celebrate, and reported "?AY". Nothing was wrong with the letters. The raccoon was standing in front of them. Windows puts a new window in front of the older ones, and we had made the bin first. Now the bin comes last. The self-test could never have found this, because it does not look at a screen.
+
+### Your turn
+
+Look for `YOUR TURN` in `src/game.asm`. Make the raccoon run once it has the snack, and then decide whether that made the game better. The robot that plays the game in the sandbox does not mind.
