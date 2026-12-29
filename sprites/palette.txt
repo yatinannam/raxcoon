@@ -10,3 +10,7 @@ W F4F1EA  face
 P D99A9A  inside of the ears
 N 121117  nose and pupils
 E FFFFFF  whites of the eyes
+C C89B62  cardboard
+B A97C48  cardboard in the shade
+S 7A5730  folds and holes
+T E6D2A8  tape

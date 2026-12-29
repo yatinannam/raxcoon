@@ -68,10 +68,10 @@ createTray PROC FRAME
     ; a "Wake up" line that brings it back.
     ;   1. Here: two more AppendMenuA calls, with two new numbers and strings.
     ;   2. In showMenu, below: compare ebx with your numbers, and use
-    ;          WINCALL ShowWindow, mainWindow, 0
-    ;      to hide it. SW_SHOWNOACTIVATE instead of 0 brings it back.
-    ;   3. mainWindow lives in window.asm. Share it by adding PUBLIC mainWindow
-    ;      there, and EXTERN mainWindow:QWORD here.
+    ;          WINCALL ShowWindow, pet.window, SW_HIDE
+    ;      to hide it. SW_SHOWNOACTIVATE instead of SW_HIDE brings it back.
+    ;   3. pet lives in physics.asm. To use it here, add INCLUDE pet.inc and
+    ;      EXTERN pet:ACTOR at the top.
 
     WINCALL openWindow, ADDR trayName, ADDR trayProc, WS_EX_TOOLWINDOW
     test    rax, rax

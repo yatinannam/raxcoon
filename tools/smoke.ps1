@@ -11,6 +11,10 @@
     Behaviour      looks, clicks, focus, idle cost and closing
     Gravity        times a fall, checks the landing, and moves the floor.
                    Docks a bar above the taskbar, so only on GitHub
+    Windows        lands on a window, rides on it, and falls when it goes.
+                   Minimises every other window, so only on GitHub
+    Box            arrives when no window is open, can be dragged, and leaves.
+                   Minimises every other window too, so only on GitHub
     Tray           icon, menu, Quit, second copies and a taskbar crash.
                    Changes a taskbar setting and restarts the taskbar, so it
                    only ever runs on GitHub
@@ -21,7 +25,7 @@
 #>
 param(
     [Parameter(Mandatory)][string]$Exe,
-    [Parameter(Mandatory)][ValidateSet('Behaviour', 'Gravity', 'Tray', 'Stays', 'Frozen')][string]$Check,
+    [Parameter(Mandatory)][ValidateSet('Behaviour', 'Gravity', 'Windows', 'Box', 'Tray', 'Stays', 'Frozen')][string]$Check,
     [string]$Screenshot,
     [switch]$OnThisPc
 )
@@ -31,7 +35,7 @@ $ErrorActionPreference = 'Stop'
 if (-not $env:GITHUB_ACTIONS -and -not $OnThisPc) {
     throw 'This starts the program. Run it in a virtual machine, or pass -OnThisPc if you mean it.'
 }
-if (-not $env:GITHUB_ACTIONS -and $Check -in 'Gravity', 'Tray', 'Stays') {
+if (-not $env:GITHUB_ACTIONS -and $Check -notin 'Behaviour', 'Frozen') {
     throw "The $Check check changes desktop settings, so it never runs outside GitHub."
 }
 
@@ -54,6 +58,95 @@ public static class Native {
     [DllImport("shell32.dll")] public static extern int Shell_NotifyIconGetRect(ref IconId id, out Rect rect);
     [DllImport("shcore.dll")] public static extern int GetProcessDpiAwareness(IntPtr process, out int awareness);
     [DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint action, uint size, ref Rect rect, uint flags);
+
+    [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr window, int what);
+    [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr window, int how);
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
+    [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr window, int what, out Rect rect, int size);
+    [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr window, int what, out int value, int size);
+    delegate bool Each(IntPtr window, IntPtr extra);
+    [DllImport("user32.dll")] static extern bool EnumWindows(Each each, IntPtr extra);
+
+    // Where the visible part of a window is, without its invisible border.
+    public static Rect Visible(IntPtr window) {
+        Rect rect;
+        DwmGetWindowAttribute(window, 9, out rect, 16);
+        return rect;
+    }
+
+    [DllImport("kernel32.dll")] static extern IntPtr GetCurrentThread();
+    [DllImport("kernel32.dll")] static extern bool QueryThreadCycleTime(IntPtr thread, out ulong cycles);
+    [DllImport("kernel32.dll")] static extern bool QueryProcessCycleTime(IntPtr process, out ulong cycles);
+    static double cyclesPerMs;
+
+    // Processor time used so far, in milliseconds. The usual counter only looks
+    // 64 times per second at who is busy, and misses anything shorter. This
+    // counts every cycle.
+    public static double Busy(IntPtr process) {
+        ulong before, after;
+        if (cyclesPerMs == 0) {
+            QueryThreadCycleTime(GetCurrentThread(), out before);
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            while (clock.ElapsedMilliseconds < 200) { }
+            QueryThreadCycleTime(GetCurrentThread(), out after);
+            cyclesPerMs = (after - before) / clock.Elapsed.TotalMilliseconds;
+        }
+        QueryProcessCycleTime(process, out after);
+        return after / cyclesPerMs;
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr window, System.Text.StringBuilder name, int size);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+
+    // Minimises every ordinary window, or hides those that refuse. Returns a
+    // description of each.
+    public static string[] ClearDesktop(bool hide) {
+        var found = new System.Collections.Generic.List<string>();
+        EnumWindows((window, extra) => {
+            int cloaked;
+            DwmGetWindowAttribute(window, 14, out cloaked, 4);
+            int style = GetWindowLong(window, -16);
+            bool shown = IsWindowVisible(window) && (style & 0x20000000) == 0 && cloaked == 0;
+            if (shown && (GetWindowLong(window, -20) & 0xA0) == 0) {
+                var name = new System.Text.StringBuilder(100);
+                GetClassName(window, name, 100);
+                uint id;
+                GetWindowThreadProcessId(window, out id);
+                Rect at = Visible(window);
+                found.Add(String.Format("{0} of {1}, {2}x{3} at {4},{5}", name, System.Diagnostics.Process.GetProcessById((int)id).ProcessName,
+                    at.Right - at.Left, at.Bottom - at.Top, at.Left, at.Top));
+                ShowWindow(window, hide ? 0 : 6);
+            }
+            return true;
+        }, IntPtr.Zero);
+        return found.ToArray();
+    }
+
+    // Moves a window in small steps, the way a hand would. Returns how many
+    // milliseconds the pet needed to catch up after each step.
+    public static double[] Drag(IntPtr window, IntPtr pet, int stepX, int stepY, int steps) {
+        Rect start, petStart;
+        GetWindowRect(window, out start);
+        GetWindowRect(pet, out petStart);
+        var took = new double[steps];
+        for (int i = 1; i <= steps; i++) {
+            SetWindowPos(window, IntPtr.Zero, start.Left + stepX * i, start.Top + stepY * i, 0, 0, 0x15);
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            bool there = false;
+            while (clock.ElapsedMilliseconds < 200 && !(there && clock.ElapsedMilliseconds >= 16)) {
+                Message ignored;
+                PeekMessage(out ignored, IntPtr.Zero, 0, 0, 0);
+                Rect rect;
+                GetWindowRect(pet, out rect);
+                if (!there && rect.Left == Math.Max(0, petStart.Left + stepX * i) && rect.Top == petStart.Top + stepY * i) {
+                    there = true;
+                    took[i - 1] = clock.Elapsed.TotalMilliseconds;
+                }
+            }
+            if (!there) took[i - 1] = 200;
+        }
+        return took;
+    }
 
     // A bar docked to an edge of the screen, the way the taskbar is.
     [StructLayout(LayoutKind.Sequential)] public struct Bar { public uint Size; public IntPtr Window; public uint Message; public uint Edge; public Rect Rect; public IntPtr Extra; }
@@ -135,10 +228,38 @@ function Start-Pet($Path) {
     $process
 }
 
-function Get-WindowRect($Process) {
+function Get-Pet { [Native]::FindWindow('Raxcoon', [NullString]::Value) }
+function Get-Box { [Native]::FindWindow('RaxcoonBox', [NullString]::Value) }
+
+function Get-RectOf($Window) {
     $rect = New-Object Native+Rect
-    $null = [Native]::GetWindowRect($Process.MainWindowHandle, [ref]$rect)
+    $null = [Native]::GetWindowRect($Window, [ref]$rect)
     $rect
+}
+function Get-PetRect { Get-RectOf (Get-Pet) }
+function Get-BoxRect { Get-RectOf (Get-Box) }
+
+function Clear-Desktop {
+    $null = [Native]::ClearDesktop($false)
+    Wait-Briefly 1000
+    [Native]::ClearDesktop($true) | ForEach-Object { Write-Host "Setup   hid a window that would not minimise: $_" }
+    Wait-Briefly 300
+    $left = [Native]::ClearDesktop($true)
+    Assert ($left.Count -eq 0) "Test setup failed: these windows would not go away: $($left -join '; ')"
+}
+
+# An ordinary window in front of all others, standing in for one of the user's.
+function New-StandIn($Left, $Top, $Width, $Height) {
+    $form = New-Object System.Windows.Forms.Form
+    $form.Text = 'Stand-in for Notepad'
+    $form.StartPosition = 'Manual'
+    $form.SetBounds($Left, $Top, $Width, $Height)
+    $form.BackColor = [System.Drawing.Color]::White
+    $form.Show()
+    $form.TopMost = $true       # on and off again brings it to the front
+    $form.TopMost = $false
+    Wait-Briefly 400            # Windows animates it
+    $form
 }
 
 # The y position of the floor: the bottom of the space the taskbar leaves free.
@@ -148,29 +269,25 @@ function Get-Floor {
     $rect.Bottom
 }
 
-# What the pet should look like: for each letter in the drawing, a colour name
-# as Windows writes it. This reads the drawings itself and shares nothing with
+# What a drawing should look like: for each letter, a colour name as Windows
+# writes it. This reads the drawings itself and shares nothing with
 # sprites.ps1, so a mistake there shows up here.
-function Get-ExpectedLook {
+function Get-ExpectedLook($Name) {
     $folder = Join-Path (Split-Path $PSScriptRoot) 'sprites'
     $colours = New-Object 'System.Collections.Generic.Dictionary[char,string]'
     $colours.Add('.', 'ffffffff')       # see-through, with a white window behind
     foreach ($line in Get-Content (Join-Path $folder 'palette.txt') | Where-Object { $_ -notlike '#*' }) {
         $colours.Add($line[0], 'ff' + $line.Substring(2, 6).ToLower())
     }
-    foreach ($row in Get-Content (Join-Path $folder 'idle.txt') | Where-Object { $_ -notlike '#*' }) {
+    foreach ($row in Get-Content (Join-Path $folder "$Name.txt") | Where-Object { $_ -notlike '#*' }) {
         , @($row.ToCharArray() | ForEach-Object { $colours[$_] })
     }
 }
 
 function Test-Behaviour($Path) {
-    # An ordinary window for the pet to land in front of, standing in for
-    # Notepad. Its lower edge is hidden behind the taskbar.
-    $form = New-Object System.Windows.Forms.Form
-    $form.Text = 'Stand-in for Notepad'
-    $form.StartPosition = 'Manual'
-    $form.SetBounds(120, (Get-Floor) - 260, 420, 300)
-    $form.BackColor = [System.Drawing.Color]::White
+    # A window for the pet to sit in front of. It goes from the top of the
+    # screen to below the taskbar, so there is no edge to land on.
+    $form = New-StandIn 120 0 420 ((Get-Floor) + 40)
     $script:clicksBelow = 0
     $form.Add_MouseDown({ $script:clicksBelow++ })
     $box = New-Object System.Windows.Forms.TextBox
@@ -179,17 +296,13 @@ function Test-Behaviour($Path) {
     $process = $null
 
     try {
-        $form.Show()
-        $form.TopMost = $true       # on and off again brings it to the front
-        $form.TopMost = $false
-        Wait-Briefly 300
         $textbox = $box.PointToScreen([System.Drawing.Point]::new(50, 8))
         Click-At $textbox.X $textbox.Y
         Assert ([Native]::GetForegroundWindow() -eq $form.Handle) 'Test setup failed: the stand-in window has no focus.'
 
         $process = Start-Pet $Path
         Assert ($process.MainWindowTitle -eq 'Raxcoon') "Unexpected window title: '$($process.MainWindowTitle)'"
-        Wait-Until { (Get-WindowRect $process).Bottom -eq (Get-Floor) } 5 'It did not land on the taskbar.'
+        Wait-Until { (Get-PetRect).Bottom -eq (Get-Floor) } 5 'It did not land on the taskbar.'
         Wait-Briefly 300
         Assert ([Native]::GetForegroundWindow() -eq $form.Handle) 'It took focus when it appeared or fell.'
 
@@ -197,13 +310,13 @@ function Test-Behaviour($Path) {
         $null = [Native]::GetProcessDpiAwareness($process.Handle, [ref]$awareness)
         Assert ($awareness -eq 2) "Windows may blur it: DPI awareness is $awareness, expected 2."
 
-        $rect = Get-WindowRect $process
+        $rect = Get-PetRect
         $width = $rect.Right - $rect.Left
         $height = $rect.Bottom - $rect.Top
         Assert ($width -eq 64 -and $height -eq 64) "It is $width x $height pixels, expected 64 x 64."
 
         $image = Save-Desktop $Screenshot
-        $expected = @(Get-ExpectedLook)
+        $expected = @(Get-ExpectedLook 'idle')
         $wrong = 0
         for ($y = 0; $y -lt 64; $y++) {
             for ($x = 0; $x -lt 64; $x++) {
@@ -228,13 +341,12 @@ function Test-Behaviour($Path) {
         Write-Host 'Clicks  pass through the gaps, stop at the raccoon, never take focus'
 
         # A good pet sits still when nothing happens.
-        $process.Refresh()
-        $before = $process.TotalProcessorTime
+        $before = [Native]::Busy($process.Handle)
         Wait-Briefly 3000
+        $busy = [Math]::Round([Native]::Busy($process.Handle) - $before, 2)
         $process.Refresh()
         Assert (-not $process.HasExited) 'It closed by itself too early.'
         Assert $process.Responding 'It stopped responding.'
-        $busy = ($process.TotalProcessorTime - $before).TotalMilliseconds
         Write-Host "Idle    used $busy ms of processor time in 3 seconds"
         Assert ($busy -le 100) 'Too busy for a window with nothing to do.'
 
@@ -250,6 +362,7 @@ function Test-Behaviour($Path) {
 }
 
 function Test-Gravity($Path) {
+    Clear-Desktop
     $floor = Get-Floor
     $process = Start-Process $Path -PassThru
     $null = $process.Handle
@@ -306,12 +419,11 @@ function Test-Gravity($Path) {
         $bar.Rect = $space
         $null = [Native]::SHAppBarMessage(3, [ref]$bar)     # reserve that space
         Wait-Until { (Get-Floor) -eq $floor - 150 } 5 "Test setup failed: the floor is at $(Get-Floor), not raised."
-        $process.Refresh()
-        Wait-Until { (Get-WindowRect $process).Bottom -eq $floor - 150 } 3 'The floor rose, but the pet did not follow.'
+        Wait-Until { (Get-PetRect).Bottom -eq $floor - 150 } 3 'The floor rose, but the pet did not follow.'
 
         $null = [Native]::SHAppBarMessage(1, [ref]$bar)     # remove
         $moves = [Native]::Watch($window, 1000, 5000)
-        $feet = (Get-WindowRect $process).Bottom
+        $feet = (Get-PetRect).Bottom
         Assert ((Get-Floor) -eq $floor) "Test setup failed: the floor is at $(Get-Floor), not back at $floor."
         Assert ($feet -eq $floor) "The floor went back to $floor, but its feet are at $feet."
         Assert ($moves.Count -ge 10) "It jumped down in $($moves.Count) moves. It should have fallen."
@@ -320,6 +432,178 @@ function Test-Gravity($Path) {
         Write-Host "Passed  $Path"
     }
     finally {
+        if (-not $process.HasExited) { $process.Kill() }
+    }
+}
+
+# Is the pet standing exactly on the visible top edge of this window?
+function Test-On($Form) { (Get-PetRect).Bottom -eq [Native]::Visible($Form.Handle).Top }
+
+function Test-Windows($Path) {
+    Clear-Desktop
+    $floor = Get-Floor
+    $form = New-StandIn 150 400 400 200
+    $process = Start-Pet $Path
+    try {
+        Wait-Until { Test-On $form } 5 "It is not on the window. Its feet are at $((Get-PetRect).Bottom), the window at $([Native]::Visible($form.Handle).Top)."
+        $still = [Native]::Watch((Get-Pet), 1500, 3000)
+        Assert ($still.Count -eq 1) "It moved $($still.Count - 1) times while standing on a window that did not move."
+        if ($Screenshot) { $null = Save-Desktop $Screenshot }
+        Write-Host 'Stands  exactly on the visible edge of a window, perfectly still'
+
+        $before = [Native]::Busy($process.Handle)
+        Wait-Briefly 10000
+        $percent = [Math]::Round(([Native]::Busy($process.Handle) - $before) / 100, 2)
+        Write-Host "Cost    $percent percent of one processor core while standing on a window"
+        Assert ($percent -le 3) 'Too busy for something that only stands there.'
+
+        $took = [Native]::Drag($form.Handle, (Get-Pet), 6, 0, 40)
+        $took += [Native]::Drag($form.Handle, (Get-Pet), -4, -5, 40)
+        $took = $took | Measure-Object -Average -Maximum
+        $average = [Math]::Round($took.Average, 1)
+        $worst = [Math]::Round($took.Maximum, 1)
+        Wait-Briefly 200
+        Assert (Test-On $form) 'It lost the window during a gentle drag.'
+        $offset = (Get-PetRect).Left - $form.Left
+        Assert ($offset -eq 50) "It slipped sideways on the window: from 50 to $offset."
+        Write-Host "Rides   along with a drag, catching up after $average ms on average and $worst ms at worst"
+        Assert ($average -le 20 -and $worst -le 100) 'It trails too far behind a gentle drag.'
+
+        $null = [Native]::Drag($form.Handle, (Get-Pet), -10, 0, 38)
+        Wait-Briefly 200
+        Assert ((Get-PetRect).Left -eq 0) "It left the screen, or stopped early: it is at $((Get-PetRect).Left)."
+        Assert (Test-On $form) 'It fell off at the side of the screen.'
+        Write-Host 'Side    it stops at the side of the screen, and the window slides on below it'
+    }
+    finally {
+        $form.Close()
+        if (-not $process.HasExited) { $process.Kill() }
+    }
+
+    # The pet can only fall, so each of these needs a new one.
+    $script:cover = $null
+    $ways = [ordered]@{
+        'closed' = { $form.Close() }
+        'minimised' = { $form.WindowState = 'Minimized' }
+        'maximised' = { $form.WindowState = 'Maximized' }
+        'hidden' = { $form.Hide() }
+        'pulled away' = { $form.Left += 400 }
+        'covered' = { $script:cover = New-StandIn 150 300 400 200 }
+    }
+    foreach ($way in $ways.Keys) {
+        $form = New-StandIn 150 400 400 200
+        $process = Start-Pet $Path
+        try {
+            Wait-Until { Test-On $form } 5 "Test setup failed: it is not on the window, before it is $way."
+            & $ways[$way]
+            Wait-Until { (Get-PetRect).Bottom -eq $floor } 4 "The window was $way, but the pet did not fall to the floor. Its feet are at $((Get-PetRect).Bottom)."
+        }
+        finally {
+            $form.Close()
+            if ($script:cover) { $script:cover.Close(); $script:cover = $null }
+            if (-not $process.HasExited) { $process.Kill() }
+        }
+    }
+    Write-Host "Falls   when the window is $($ways.Keys -join ', ')"
+
+    # An edge behind another window is not there. The front one reaches the top
+    # of the screen, so it has no edge to land on either.
+    $back = New-StandIn 150 400 400 200
+    $front = New-StandIn 100 0 500 620
+    $process = Start-Pet $Path
+    try {
+        $seen = [Native]::Watch((Get-Pet), 1500, 8000)
+        Assert ((Get-PetRect).Bottom -eq $floor) "It stands at $((Get-PetRect).Bottom), on an edge that is hidden."
+        Write-Host 'Hidden  edges behind another window are ignored'
+        Write-Host "Passed  $Path"
+    }
+    finally {
+        $back.Close(); $front.Close()
+        if (-not $process.HasExited) { $process.Kill() }
+    }
+}
+
+function Move-Mouse($FromX, $FromY, $ToX, $ToY, $Steps) {
+    for ($i = 1; $i -le $Steps; $i++) {
+        $null = [Native]::SetCursorPos($FromX + ($ToX - $FromX) * $i / $Steps, $FromY + ($ToY - $FromY) * $i / $Steps)
+        Start-Sleep -Milliseconds 16
+    }
+    Wait-Briefly 200
+}
+
+function Test-Box($Path) {
+    Clear-Desktop
+    $floor = Get-Floor
+    $boxTop = 24        # the drawing starts this far down
+    $process = Start-Pet $Path
+    try {
+        Wait-Until { [Native]::IsWindowVisible((Get-Box)) } 5 'No window is open, but no box came.'
+        Wait-Until { (Get-BoxRect).Bottom -eq $floor -and (Get-PetRect).Bottom -eq $floor } 5 'The box and the raccoon did not both land on the taskbar.'
+        $box = Get-BoxRect
+        Assert ($box.Left -ge (Get-PetRect).Right) 'The box came down on the raccoon.'
+        $image = Save-Desktop
+        $expected = @(Get-ExpectedLook 'box')
+        for ($y = $boxTop; $y -lt 64; $y++) {
+            for ($x = 0; $x -lt 64; $x++) {
+                $colour = $image.GetPixel($box.Left + $x, $box.Top + $y).Name
+                Assert ($colour -eq $expected[$y -shr 1][$x -shr 1]) "The box looks wrong at $x, ${y}: $colour."
+            }
+        }
+        Write-Host 'Comes   when no window is open, and looks exactly like sprites\box.txt'
+
+        # A real drag with the mouse, sideways into the raccoon and then up.
+        $focus = [Native]::GetForegroundWindow()
+        $startX = $box.Left + 32; $startY = $box.Bottom - 15
+        $null = [Native]::SetCursorPos($startX, $startY)
+        Wait-Briefly 100
+        [Native]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
+        Move-Mouse $startX $startY ($startX - 160) $startY 20
+        Assert ((Get-BoxRect).Left -eq $box.Left - 160) "Dragging moved the box to $((Get-BoxRect).Left), expected $($box.Left - 160)."
+        Assert ((Get-PetRect).Bottom -eq (Get-BoxRect).Top + $boxTop) 'The box was pushed into the raccoon, but it did not hop on.'
+        Assert ((Get-PetRect).Left -eq (Get-BoxRect).Left) 'The raccoon is not on the middle of the box.'
+        Write-Host 'Hops    onto the box when it is pushed into the raccoon'
+
+        Move-Mouse ($startX - 160) $startY ($startX - 60) ($startY - 200) 40
+        Assert ((Get-BoxRect).Bottom -eq $floor - 200) "The box should be 200 above the floor, but it is $($floor - (Get-BoxRect).Bottom)."
+        Assert ((Get-PetRect).Bottom -eq (Get-BoxRect).Top + $boxTop) 'The raccoon fell off the box on the way up.'
+        if ($Screenshot) { $null = Save-Desktop $Screenshot }
+        [Native]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+        Wait-Until { (Get-BoxRect).Bottom -eq $floor } 3 'The box hangs in the air after letting go.'
+        Wait-Briefly 200
+        Assert ((Get-PetRect).Bottom -eq (Get-BoxRect).Top + $boxTop) 'The raccoon is not on the box after the ride down.'
+        Assert ([Native]::GetForegroundWindow() -eq $focus) 'Dragging the box took focus.'
+        Write-Host 'Lifts   the raccoon up and lets it down again, without taking focus'
+
+        # Pull the box away in one go.
+        $box = Get-BoxRect
+        $startX = $box.Left + 32; $startY = $box.Bottom - 15
+        $null = [Native]::SetCursorPos($startX, $startY)
+        Wait-Briefly 100
+        [Native]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
+        Wait-Briefly 100
+        $null = [Native]::SetCursorPos($startX + 300, $startY)
+        Wait-Until { (Get-PetRect).Bottom -eq $floor } 3 'The box was pulled away, but the raccoon did not fall.'
+        [Native]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+        Write-Host 'Drops   the raccoon when it is pulled away'
+
+        $form = New-StandIn 500 300 300 200
+        Wait-Briefly 2000
+        Assert ([Native]::IsWindowVisible((Get-Box))) 'The box left at once. Opening the Start menu for a moment would do that too.'
+        Wait-Until { -not [Native]::IsWindowVisible((Get-Box)) } 8 'A window is open again, but the box stayed.'
+        $form.Close()
+        Wait-Until { [Native]::IsWindowVisible((Get-Box)) } 4 'The window closed, but the box did not come back.'
+        Write-Host 'Leaves  a few seconds after a window opens, and comes back when it closes'
+
+        $process.Refresh()
+        Assert $process.Responding 'It stopped responding.'
+        Write-Host "Passed  $Path"
+    }
+    catch {
+        if ($Screenshot) { $null = Save-Desktop $Screenshot }
+        throw
+    }
+    finally {
+        [Native]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
         if (-not $process.HasExited) { $process.Kill() }
     }
 }
@@ -425,7 +709,7 @@ function Test-Stays($Path) {
         }
         $process.Refresh()
         Assert $process.Responding 'It stopped responding.'
-        $busy = $process.TotalProcessorTime.TotalMilliseconds
+        $busy = [Math]::Round([Native]::Busy($process.Handle), 1)
         Write-Host "Passed  still here after 70 seconds, having used $busy ms of processor time: $Path"
     }
     finally {
@@ -460,6 +744,8 @@ function Test-Frozen($Path) {
 switch ($Check) {
     'Behaviour' { Test-Behaviour $Exe }
     'Gravity' { Test-Gravity $Exe }
+    'Windows' { Test-Windows $Exe }
+    'Box' { Test-Box $Exe }
     'Tray' { Test-Tray $Exe }
     'Stays' { Test-Stays $Exe }
     'Frozen' { Test-Frozen $Exe }

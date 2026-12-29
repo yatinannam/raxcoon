@@ -8,8 +8,10 @@ WM_DESTROY          EQU 2               ; our window is gone
 WM_QUIT             EQU 12h             ; time for the program to end
 WM_SETTINGCHANGE    EQU 1Ah             ; a system setting changed
 WM_DISPLAYCHANGE    EQU 7Eh             ; the screen changed size
+WM_LBUTTONDOWN      EQU 201h            ; left mouse button pressed
 WM_LBUTTONUP        EQU 202h            ; left mouse button released
 WM_RBUTTONUP        EQU 205h            ; right mouse button released
+WM_CAPTURECHANGED   EQU 215h            ; the mouse is no longer ours
 WM_APP              EQU 8000h           ; numbers from here up are ours to define
 
 ; ---- Creating a window -----------------------------------------------------
@@ -18,8 +20,16 @@ WS_EX_TOPMOST       EQU 8               ; stay above ordinary windows
 WS_EX_TOOLWINDOW    EQU 80h             ; no taskbar button, not in Alt+Tab
 WS_EX_LAYERED       EQU 80000h          ; each pixel can be see-through
 WS_EX_NOACTIVATE    EQU 8000000h        ; clicking it does not take focus
+SW_HIDE             EQU 0
 SW_SHOWNOACTIVATE   EQU 4               ; show it without taking focus
 IDC_ARROW           EQU 32512           ; the normal mouse pointer
+
+; ---- Looking at other windows ----------------------------------------------
+WS_VISIBLE          EQU 10000000h
+WS_MINIMIZE         EQU 20000000h
+WS_EX_TRANSPARENT   EQU 20h             ; clicks go through all of it
+DWMWA_EXTENDED_FRAME_BOUNDS EQU 9       ; where the visible part is
+DWMWA_CLOAKED       EQU 14              ; not 0 if it is kept off the screen
 
 ; ---- Drawing ---------------------------------------------------------------
 DIB_RGB_COLORS      EQU 0               ; pixels hold colours, not palette numbers
@@ -126,11 +136,26 @@ MONITORINFO STRUCT
     dwFlags         DWORD ?
 MONITORINFO ENDS
 
+; Describes any window. We use only the first line and the two styles.
+WINDOWINFO STRUCT
+    cbSize          DWORD ?             ; size of this structure
+    rcWindow        DWORD 4 DUP (?)
+    rcClient        DWORD 4 DUP (?)
+    dwStyle         DWORD ?
+    dwExStyle       DWORD ?
+    dwWindowStatus  DWORD ?
+    cxWindowBorders DWORD ?
+    cyWindowBorders DWORD ?
+    atomWindowType  WORD ?
+    wCreatorVersion WORD ?
+WINDOWINFO ENDS
+
 ; Stop the build if a layout is wrong. Windows would not tell us.
 .ERRNZ SIZEOF WNDCLASSEX - 80
 .ERRNZ SIZEOF BITMAPINFOHEADER - 40
 .ERRNZ SIZEOF NOTIFYICONDATA - 528
 .ERRNZ SIZEOF MONITORINFO - 40
+.ERRNZ SIZEOF WINDOWINFO - 60
 
 ; One message.
 MSG STRUCT
@@ -159,11 +184,14 @@ EXTERN CreateWaitableTimerExW:PROC
 EXTERN CreateWindowExA:PROC
 EXTERN DefWindowProcA:PROC
 EXTERN DispatchMessageA:PROC
+EXTERN DwmGetWindowAttribute:PROC
+EXTERN EnumWindows:PROC
 EXTERN ExitProcess:PROC
 EXTERN GetCursorPos:PROC
 EXTERN GetLastError:PROC
 EXTERN GetModuleHandleA:PROC
 EXTERN GetMonitorInfoA:PROC
+EXTERN GetWindowInfo:PROC
 EXTERN LoadCursorA:PROC
 EXTERN LoadIconA:PROC
 EXTERN MonitorFromWindow:PROC
@@ -175,8 +203,10 @@ EXTERN QueryPerformanceCounter:PROC
 EXTERN QueryPerformanceFrequency:PROC
 EXTERN RegisterClassExA:PROC
 EXTERN RegisterWindowMessageA:PROC
+EXTERN ReleaseCapture:PROC
 EXTERN SelectObject:PROC
 EXTERN SendMessageTimeoutA:PROC
+EXTERN SetCapture:PROC
 EXTERN SetForegroundWindow:PROC
 EXTERN SetWaitableTimer:PROC
 EXTERN Shell_NotifyIconA:PROC

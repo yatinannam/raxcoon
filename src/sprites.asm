@@ -1,5 +1,5 @@
 ; ============================================================================
-; sprites.asm - turns the packed raccoon into pixels
+; sprites.asm - turns the packed drawings into pixels
 ; ============================================================================
 
 INCLUDE win64.inc
@@ -7,7 +7,7 @@ INCLUDE pet.inc
 
 .const
 
-PUBLIC palette, spriteIdle
+PUBLIC palette, spriteBox, spriteIdle
 
 ; build.ps1 makes this file from the drawings in the sprites folder. It holds
 ; the colours, and one block of 512 bytes for each drawing.

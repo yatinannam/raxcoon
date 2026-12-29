@@ -9,22 +9,48 @@
 INCLUDE win64.inc
 INCLUDE pet.inc
 
+EXTERN box:ACTOR                        ; in box.asm
+EXTERN floorY:DWORD                     ; in physics.asm
+EXTERN followSurface:PROC
+EXTERN hopOnBox:PROC
+EXTERN pet:ACTOR
+EXTERN physicsStep:PROC
+EXTERN screenInfo:MONITORINFO
 EXTERN drawSprite:PROC                  ; in sprites.asm
 EXTERN palette:DWORD
-EXTERN physicsStep:PROC                 ; in physics.asm
-EXTERN petY:DWORD
-EXTERN petSpeed:DWORD
-EXTERN petResting:DWORD
-EXTERN floorY:DWORD
+EXTERN noteWindow:PROC                  ; in world.asm
+EXTERN surfaceCount:DWORD
+EXTERN surfaces:SURFACE
 
 PIXEL           EQU 65536               ; one pixel, in fixed point
+FULL_LIST       EQU 64                  ; MAX_SURFACES in world.asm
 
-; Put the pet somewhere, moving at some speed, above some floor.
-PLACE MACRO y, speed, floor
-    mov     petY, y * PIXEL
-    mov     petSpeed, speed * PIXEL
-    mov     floorY, floor * PIXEL
-    mov     petResting, 0
+; Made-up window handles. Nothing here ever asks Windows about them.
+OUR_PET         EQU 1
+OUR_BOX         EQU 2
+NOTEPAD         EQU 3
+BROWSER         EQU 4
+
+; Put the pet somewhere, moving at some speed, above some floor. x is 100, so
+; its feet are at 132, and they are 64 pixels below y.
+PLACE MACRO height, pace, ground
+    mov     pet.window, OUR_PET
+    mov     pet.standingOn, 0
+    mov     pet.x, 100
+    mov     pet.y, height * PIXEL
+    mov     pet.speed, pace * PIXEL
+    mov     pet.resting, 0
+    mov     floorY, ground * PIXEL
+ENDM
+
+; Write down a window at some place in the list.
+WINDOW MACRO index, handle, l, t, r, b, canStand
+    mov     surfaces[index * SIZEOF SURFACE].window, handle
+    mov     surfaces[index * SIZEOF SURFACE].left, l
+    mov     surfaces[index * SIZEOF SURFACE].top, t
+    mov     surfaces[index * SIZEOF SURFACE].right, r
+    mov     surfaces[index * SIZEOF SURFACE].bottom, b
+    mov     surfaces[index * SIZEOF SURFACE].standable, canStand
 ENDM
 
 ; End the program with this number if the two are not equal.
@@ -54,43 +80,50 @@ start PROC FRAME
     .allocstack 28h
     .endprolog
 
+    mov     screenInfo.workRight, 1000
+    mov     screenInfo.workBottom, 700
+
+    ; ---- Falling to the floor, with no windows ----
+
     ; 1 and 2: a long fall ends exactly on the floor.
     PLACE   0, 0, 500
     call    fallUntilResting
     EXPECT  1, eax, 1
-    EXPECT  2, petY, 500 * PIXEL
+    EXPECT  2, pet.y, 500 * PIXEL
 
     ; 3 and 4: a pet at rest stays at rest, without shaking.
-    call    physicsStep
-    EXPECT  3, petY, 500 * PIXEL
-    EXPECT  4, petResting, 1
+    call    petStep
+    EXPECT  3, pet.y, 500 * PIXEL
+    EXPECT  4, pet.resting, 1
 
     ; 5: far too fast, and one step before the floor. It must not pass through.
     PLACE   499, 10000, 500
-    call    physicsStep
-    EXPECT  5, petY, 500 * PIXEL
+    call    petStep
+    EXPECT  5, pet.y, 500 * PIXEL
 
     ; 6: one step of falling from rest moves it by GRAVITY, and no more.
     PLACE   0, 0, 500
-    call    physicsStep
-    EXPECT  6, petY, 0A000h
+    call    petStep
+    EXPECT  6, pet.y, 0A000h
 
     ; 7 and 8: positions above the top of the main screen are negative.
     PLACE   -900, 0, -100
     call    fallUntilResting
     EXPECT  7, eax, 1
-    EXPECT  8, petY, -100 * PIXEL
+    EXPECT  8, pet.y, -100 * PIXEL
 
     ; 9: the floor rises past the pet, so the pet is lifted onto it.
     PLACE   500, 0, 300
-    call    physicsStep
-    EXPECT  9, petY, 300 * PIXEL
+    call    petStep
+    EXPECT  9, pet.y, 300 * PIXEL
 
     ; 10 and 11: the floor drops away, so the pet falls again.
     PLACE   300, 0, 500
     call    fallUntilResting
     EXPECT  10, eax, 1
-    EXPECT  11, petY, 500 * PIXEL
+    EXPECT  11, pet.y, 500 * PIXEL
+
+    ; ---- Drawing ----
 
     ; 12 to 17: a sprite is drawn at twice its size, with the left and right
     ; pixels of a byte the right way round, and nothing past the end.
@@ -106,32 +139,219 @@ start PROC FRAME
     EXPECT  16, picture + (PET_SIZE * PET_SIZE - 1) * 4, eax
     EXPECT  17, afterPicture, 12345678h
 
+    ; ---- Landing on windows ----
+
+    ; 18 and 19: feet land exactly on the top edge of a window.
+    WINDOW  0, NOTEPAD, 0, 300, 400, 450, 1
+    mov     surfaceCount, 1
+    PLACE   0, 0, 500
+    call    fallUntilResting
+    EXPECT  18, pet.y, (300 - PET_SIZE) * PIXEL
+    EXPECT  19, pet.standingOn, NOTEPAD
+
+    ; 20: too fast to ever be near the edge at the end of a step.
+    PLACE   0, 10000, 500
+    call    petStep
+    EXPECT  20, pet.y, (300 - PET_SIZE) * PIXEL
+
+    ; 21: the window is next to the feet, not under them.
+    WINDOW  0, NOTEPAD, 133, 300, 400, 450, 1
+    PLACE   0, 0, 500
+    call    fallUntilResting
+    EXPECT  21, pet.y, 500 * PIXEL
+
+    ; 22: the edge is hidden behind another window, so fall past it.
+    WINDOW  0, BROWSER, 0, 10, 400, 460, 0
+    WINDOW  1, NOTEPAD, 0, 300, 400, 450, 1
+    mov     surfaceCount, 2
+    PLACE   0, 0, 500
+    call    fallUntilResting
+    EXPECT  22, pet.y, 500 * PIXEL
+
+    ; 23: the same two windows, but the other one is behind.
+    WINDOW  0, NOTEPAD, 0, 300, 400, 450, 1
+    WINDOW  1, BROWSER, 0, 10, 400, 460, 0
+    PLACE   0, 0, 500
+    call    fallUntilResting
+    EXPECT  23, pet.y, (300 - PET_SIZE) * PIXEL
+
+    ; 24: two edges within one step. The higher one is first, although it comes
+    ; later in the list.
+    WINDOW  0, NOTEPAD, 0, 300, 400, 450, 1
+    WINDOW  1, BROWSER, 0, 200, 400, 290, 1
+    PLACE   0, 400, 500
+    call    petStep
+    EXPECT  24, pet.standingOn, BROWSER
+
+    ; 25: a window that reaches below the floor does not lead below the floor.
+    WINDOW  0, NOTEPAD, 0, 600, 400, 800, 1
+    mov     surfaceCount, 1
+    PLACE   0, 10000, 500
+    call    petStep
+    EXPECT  25, pet.y, 500 * PIXEL
+
+    ; ---- Riding ----
+
+    ; 26 and 27: the window moves, and the pet moves with it.
+    call    standOnNotepad
+    WINDOW  0, NOTEPAD, 10, 295, 410, 445, 1
+    call    follow
+    EXPECT  26, pet.x, 110
+    EXPECT  27, pet.y, (295 - PET_SIZE) * PIXEL
+
+    ; 28: pulled away too fast.
+    call    standOnNotepad
+    WINDOW  0, NOTEPAD, 101, 300, 501, 450, 1
+    call    follow
+    EXPECT  28, pet.resting, 0
+
+    ; 29: closed.
+    call    standOnNotepad
+    WINCALL followSurface, ADDR pet, 0
+    EXPECT  29, pet.resting, 0
+
+    ; 30 and 31: made wider on the left. The pet stays where it is.
+    call    standOnNotepad
+    WINDOW  0, NOTEPAD, -50, 300, 400, 450, 1
+    call    follow
+    EXPECT  30, pet.x, 100
+    EXPECT  31, pet.resting, 1
+
+    ; 32: made so narrow that it is no longer under the feet.
+    call    standOnNotepad
+    WINDOW  0, NOTEPAD, 0, 300, 132, 450, 1
+    mov     pet.underRight, 200
+    call    follow
+    EXPECT  32, pet.resting, 0
+
+    ; 33 and 34: dragged down past the floor. The pet stays on the floor.
+    call    standOnNotepad
+    mov     floorY, 250 * PIXEL
+    WINDOW  0, NOTEPAD, 0, 390, 400, 540, 1
+    call    follow
+    EXPECT  33, pet.y, 250 * PIXEL
+    EXPECT  34, pet.standingOn, 0
+
+    ; 35 and 36: carried to the side of the screen. The pet stops there, and
+    ; the window slides on below it.
+    call    standOnNotepad
+    mov     pet.x, 20
+    WINDOW  0, NOTEPAD, -90, 300, 310, 450, 1
+    call    follow
+    EXPECT  35, pet.x, 0
+    EXPECT  36, pet.resting, 1
+
+    ; ---- The box ----
+
+    ; 37 to 39: pushed into a pet on the floor, which hops onto the middle.
+    mov     box.window, OUR_BOX
+    mov     box.here, 1
+    mov     box.x, 90
+    mov     box.y, 500 * PIXEL
+    PLACE   500, 0, 500
+    mov     pet.resting, 1
+    call    hopOnBox
+    EXPECT  37, pet.standingOn, OUR_BOX
+    EXPECT  38, pet.y, (500 + BOX_TOP - PET_SIZE) * PIXEL
+    EXPECT  39, pet.x, 90
+
+    ; 40: a box further away changes nothing.
+    mov     box.x, 140
+    PLACE   500, 0, 500
+    call    hopOnBox
+    EXPECT  40, pet.standingOn, 0
+
+    ; ---- Too many windows ----
+
+    ; 41 to 43: a full list says stop, and nothing is written past its end.
+    mov     surfaceCount, FULL_LIST
+    WINCALL noteWindow, OUR_BOX
+    EXPECT  41, eax, 0
+    EXPECT  42, surfaceCount, FULL_LIST
+    mov     surfaceCount, FULL_LIST - 1
+    WINCALL noteWindow, OUR_BOX
+    EXPECT  43, surfaceCount, FULL_LIST
+
     WINCALL ExitProcess, 0
     int     3
 start ENDP
+
+; ----------------------------------------------------------------------------
+; petStep - let the pet fall for one step
+;
+; Inputs:  pet
+; Output:  pet
+; Changes: rax, rcx, rdx, r8 to r11, flags
+; ----------------------------------------------------------------------------
+petStep PROC FRAME
+    sub     rsp, 28h
+    .allocstack 28h
+    .endprolog
+    WINCALL physicsStep, ADDR pet
+    add     rsp, 28h
+    ret
+petStep ENDP
 
 ; ----------------------------------------------------------------------------
 ; fallUntilResting - take steps until the pet rests, but give up after 1000
 ;
 ; Inputs:  the pet
 ; Output:  eax = 1 if it came to rest, 0 if it never did
-; Changes: rcx, rdx, r8, flags, and the pet
+; Changes: rcx, rdx, r8 to r11, flags, and the pet
 ; ----------------------------------------------------------------------------
 fallUntilResting PROC FRAME
+    push    rbx
+    .pushreg rbx
+    sub     rsp, 20h
+    .allocstack 20h
+    .endprolog
+    mov     ebx, 1000
+again:
+    call    petStep
+    mov     eax, pet.resting
+    test    eax, eax
+    jnz     done
+    dec     ebx
+    jnz     again
+done:
+    add     rsp, 20h
+    pop     rbx
+    ret
+fallUntilResting ENDP
+
+; ----------------------------------------------------------------------------
+; standOnNotepad - put the pet on a window from 0 to 400, with its top at 300
+;
+; Inputs:  none
+; Output:  the pet and the list
+; Changes: rax, rcx, rdx, r8 to r11, flags
+; ----------------------------------------------------------------------------
+standOnNotepad PROC FRAME
     sub     rsp, 28h
     .allocstack 28h
     .endprolog
-    mov     r8d, 1000                   ; physicsStep leaves r8 alone
-again:
-    call    physicsStep
-    mov     eax, petResting
-    test    eax, eax
-    jnz     done
-    dec     r8d
-    jnz     again
-done:
+    WINDOW  0, NOTEPAD, 0, 300, 400, 450, 1
+    mov     surfaceCount, 1
+    PLACE   (300 - PET_SIZE), 0, 500
+    call    petStep
     add     rsp, 28h
     ret
-fallUntilResting ENDP
+standOnNotepad ENDP
+
+; ----------------------------------------------------------------------------
+; follow - tell the pet where the first window in the list is now
+;
+; Inputs:  the list
+; Output:  the pet
+; Changes: rax, rcx, rdx, r8, r9, flags
+; ----------------------------------------------------------------------------
+follow PROC FRAME
+    sub     rsp, 28h
+    .allocstack 28h
+    .endprolog
+    WINCALL followSurface, ADDR pet, ADDR surfaces
+    add     rsp, 28h
+    ret
+follow ENDP
 
 END

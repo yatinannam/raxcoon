@@ -8,8 +8,9 @@ EXTERN clockTimer:QWORD                 ; in clock.asm
 EXTERN resetClock:PROC
 EXTERN startClock:PROC
 EXTERN startPhysics:PROC                ; in physics.asm
-EXTERN updatePet:PROC
-EXTERN createMainWindow:PROC            ; in window.asm
+EXTERN updateWorld:PROC
+EXTERN createBox:PROC                   ; in box.asm
+EXTERN createPet:PROC                   ; in window.asm
 EXTERN createTray:PROC                  ; in tray.asm
 EXTERN removeTray:PROC
 EXTERN trayIcon:NOTIFYICONDATA
@@ -71,7 +72,10 @@ start PROC FRAME
     call    startPhysics
     test    eax, eax
     jz      failed
-    call    createMainWindow
+    call    createBox
+    test    rax, rax
+    jz      failed
+    call    createPet
     test    rax, rax
     jz      failed
     call    resetClock
@@ -88,10 +92,10 @@ mainLoop:
     jmp     mainLoop
 
 allRead:
-    call    updatePet
+    call    updateWorld
 
     ; Sleep until the timer says a step is due, or a message arrives, whichever
-    ; comes first. A resting pet sets no timer, so it costs nothing.
+    ; comes first. When all is still, the timer is a whole second away.
     WINCALL MsgWaitForMultipleObjectsEx, 1, ADDR clockTimer, INFINITE, QS_ALLINPUT, MWMO_INPUTAVAILABLE
     ; If waiting fails, going round again would mean spinning at full speed.
     cmp     eax, WAIT_FAILED

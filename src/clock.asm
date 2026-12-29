@@ -13,13 +13,14 @@ MAX_CATCH_UP     EQU 6                  ; a tenth of a second
 .data?
 
 PUBLIC clockTimer                       ; main.asm waits for this
+PUBLIC now, ticksPerSecond, ticksPerStep
 
 ALIGN 8
 clockTimer      QWORD ?
 ticksPerSecond  QWORD ?                 ; how fast Windows' stopwatch counts
 ticksPerStep    QWORD ?
 lastStep        QWORD ?                 ; when the latest step was due
-now             QWORD ?
+now             QWORD ?                 ; the last time anyone looked
 wakeTime        QWORD ?
 
 .code
@@ -117,26 +118,29 @@ stepsDue ENDP
 
 
 ; ----------------------------------------------------------------------------
-; wakeNextStep - set the timer to go off when the next step is due
+; wakeAfter - set the timer to go off when some more steps are due
 ;
 ; Aiming for the exact moment, and not just "16 ms from now", means that waking
 ; up slightly late once does not make every later step late as well.
 ;
-; Inputs:  none
+; Inputs:  ecx = how many steps from the latest one
 ; Output:  none
 ; Changes: rax, rcx, rdx, r8 to r11, xmm0 to xmm5, flags, now, wakeTime
 ; ----------------------------------------------------------------------------
-wakeNextStep PROC FRAME
+wakeAfter PROC FRAME
     ; SetWaitableTimer takes 6 arguments: 20h + 2 * 8 = 30h, plus 8 for
     ; alignment.
     sub     rsp, 38h
     .allocstack 38h
     .endprolog
 
+    mov     eax, ecx
+    imul    rax, ticksPerStep
+    add     rax, lastStep
+    mov     wakeTime, rax               ; when to wake up, on the stopwatch
     WINCALL QueryPerformanceCounter, ADDR now
-    mov     rax, lastStep
-    add     rax, ticksPerStep
-    sub     rax, now                    ; rax = ticks left until the next step
+    mov     rax, wakeTime
+    sub     rax, now                    ; rax = ticks left until then
     jns     stillTime
     xor     eax, eax                    ; already late, so wake at once
 stillTime:
@@ -151,6 +155,6 @@ stillTime:
 
     add     rsp, 38h
     ret
-wakeNextStep ENDP
+wakeAfter ENDP
 
 END

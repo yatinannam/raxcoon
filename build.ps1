@@ -111,7 +111,7 @@ function Invoke-Assembler($File) {
 }
 
 function Invoke-Linker($Target, $Inputs) {
-    & $tools.Link @linkFlags "/OUT:$Target" $Inputs kernel32.lib user32.lib gdi32.lib shell32.lib | Out-Host
+    & $tools.Link @linkFlags "/OUT:$Target" $Inputs kernel32.lib user32.lib gdi32.lib shell32.lib dwmapi.lib | Out-Host
     if ($LASTEXITCODE -ne 0) { throw "Linking $Target failed." }
     Assert-AllowedImports $tools.Dumpbin $Target (Join-Path $src 'allowed-imports.txt')
 }

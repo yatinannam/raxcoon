@@ -12,11 +12,14 @@ CreateWaitableTimerExW      # the timer that wakes us for the next step
 CreateWindowExA             # open our window
 DefWindowProcA              # let Windows handle the messages we do not care about
 DispatchMessageA            # pass a message to our window procedure
+DwmGetWindowAttribute       # where the visible part of a window is
+EnumWindows                 # find the windows to stand on
 ExitProcess                 # quit
-GetCursorPos                # open the menu where the mouse is
+GetCursorPos                # open the menu at the mouse, and drag our box with it
 GetLastError                # ask why the last call went wrong
 GetModuleHandleA            # find out our own program's handle
 GetMonitorInfoA             # find out where the taskbar starts
+GetWindowInfo               # is that window visible, and what kind is it
 LoadCursorA                 # the normal arrow pointer
 LoadIconA                   # the plain program icon, until there is art
 MonitorFromWindow           # find the main screen
@@ -28,12 +31,14 @@ QueryPerformanceCounter     # read the stopwatch
 QueryPerformanceFrequency   # find out how fast the stopwatch counts
 RegisterClassExA            # describe our window to Windows before opening it
 RegisterWindowMessageA      # hear about it when the taskbar restarts
+ReleaseCapture              # the player let go of our box
 SelectObject                # put our picture on our drawing surface
 SendMessageTimeoutA         # only to ourselves: the watchdog asks if we are stuck
+SetCapture                  # follow the mouse while the player drags our box
 SetForegroundWindow         # only for the menu, only while it is open
 SetWaitableTimer            # set the timer
 Shell_NotifyIconA           # add and remove our icon near the clock
-ShowWindow                  # show our window without taking focus
+ShowWindow                  # show and hide our own windows without taking focus
 Sleep                       # the watchdog waits with this
 TrackPopupMenu              # show the menu and wait for a choice
 UpdateLayeredWindow         # hand our finished picture to Windows

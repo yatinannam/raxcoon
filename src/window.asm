@@ -1,17 +1,18 @@
 ; ============================================================================
-; window.asm - our see-through window, and the picture in it
+; window.asm - our see-through windows, and the pictures in them
 ; ============================================================================
 
 INCLUDE win64.inc
 INCLUDE pet.inc
 
 EXTERN floorChanged:PROC                ; in physics.asm
+EXTERN pet:ACTOR
 EXTERN drawSprite:PROC                  ; in sprites.asm
 EXTERN spriteIdle:BYTE
 
 .const
 
-windowName      DB "Raxcoon", 0
+petName         DB "Raxcoon", 0
 
 ; 32 bits per pixel. The height is negative so that the first pixel in memory
 ; is the top left one. With a positive height, pictures start at the bottom.
@@ -25,12 +26,8 @@ blending        DB AC_SRC_OVER, 0, 255, AC_SRC_ALPHA
 
 .data?
 
-PUBLIC petPosition                      ; physics.asm sets where the pet starts
-
 windowClass     WNDCLASSEX <>
-petPosition     DWORD 2 DUP (?)         ; left, top: where the window is now
-mainWindow      QWORD ?                 ; our window's handle
-surface         QWORD ?                 ; the drawing surface holding our picture
+canvas          QWORD ?                 ; the drawing surface holding a picture
 pixels          QWORD ?                 ; address of the picture's first pixel
 
 .code
@@ -89,61 +86,65 @@ openWindow ENDP
 
 
 ; ----------------------------------------------------------------------------
-; createMainWindow - open the pet's window, draw the pet, and show it
+; createPet - open the raccoon's window and show it
 ;
 ; Inputs:  none
-; Output:  rax = the window's handle, or 0 if anything failed
-; Changes: rcx, rdx, r8 to r11, xmm0 to xmm5, flags, and the data above
+; Output:  rax = 0 if it failed
+; Changes: rcx, rdx, r8 to r11, xmm0 to xmm5, flags, pet
 ; ----------------------------------------------------------------------------
-createMainWindow PROC FRAME
+createPet PROC FRAME
     sub     rsp, 28h
     .allocstack 28h
     .endprolog
 
     ; WINCALL works for our own procedures too, as they follow the same rules.
-    WINCALL openWindow, ADDR windowName, ADDR windowProc, WS_EX_LAYERED or WS_EX_TOPMOST or WS_EX_TOOLWINDOW or WS_EX_NOACTIVATE
-    mov     mainWindow, rax
+    WINCALL createActor, ADDR pet, ADDR petName, ADDR petProc, ADDR spriteIdle
     test    rax, rax
-    jz      failed
-
-    call    paintPet
-    test    eax, eax
-    jz      failed
+    jz      done
 
     ; An ordinary "show" would pull the keyboard away from whatever the user
     ; is typing in. This one does not.
-    WINCALL ShowWindow, mainWindow, SW_SHOWNOACTIVATE
-
-    mov     rax, mainWindow
+    WINCALL ShowWindow, pet.window, SW_SHOWNOACTIVATE
+    mov     eax, 1
+done:
     add     rsp, 28h
     ret
-
-failed:
-    xor     eax, eax
-    add     rsp, 28h
-    ret
-createMainWindow ENDP
+createPet ENDP
 
 
 ; ----------------------------------------------------------------------------
-; paintPet - make a picture in memory, draw on it, and hand it to Windows
+; createActor - open a see-through window and paint a sprite in it
 ;
-; Windows keeps its own copy, so the window never needs to be redrawn just
-; because something passed in front of it.
+; The window stays hidden. Windows keeps its own copy of the picture, so it
+; never needs to be redrawn just because something passed in front of it.
 ;
-; Inputs:  mainWindow
-; Output:  eax = 0 if anything failed
-; Changes: rcx, rdx, r8 to r11, xmm0 to xmm5, flags, surface, pixels
+; Inputs:  rcx = address of the ACTOR it belongs to
+;          rdx = address of its name
+;          r8  = address of the procedure that answers its messages
+;          r9  = address of the sprite
+; Output:  rax = 0 if anything failed
+; Changes: rcx, rdx, r8 to r11, xmm0 to xmm5, flags, canvas, pixels
 ; ----------------------------------------------------------------------------
-paintPet PROC FRAME
+createActor PROC FRAME
+    push    rbx
+    .pushreg rbx
+    push    rsi
+    .pushreg rsi
     ; UpdateLayeredWindow takes 9 arguments, so five go on the stack:
     ; 20h of shadow space + 5 * 8 = 48h, which already ends in the 8 we need.
     sub     rsp, 48h
     .allocstack 48h
     .endprolog
+    mov     rbx, rcx                    ; rbx = the actor
+    mov     rsi, r9                     ; rsi = the sprite
+
+    WINCALL openWindow, rdx, r8, WS_EX_LAYERED or WS_EX_TOPMOST or WS_EX_TOOLWINDOW or WS_EX_NOACTIVATE
+    mov     [rbx].ACTOR.window, rax
+    test    rax, rax
+    jz      done
 
     WINCALL CreateCompatibleDC, 0
-    mov     surface, rax
+    mov     canvas, rax
     test    rax, rax
     jz      done
 
@@ -151,52 +152,57 @@ paintPet PROC FRAME
     WINCALL CreateDIBSection, 0, ADDR pictureInfo, DIB_RGB_COLORS, ADDR pixels, 0, 0
     test    rax, rax
     jz      done
-    WINCALL SelectObject, surface, rax
+    WINCALL SelectObject, canvas, rax
 
-    WINCALL drawSprite, pixels, ADDR spriteIdle
+    WINCALL drawSprite, pixels, rsi
 
     ; This also gives the window its position and size.
     ; Arguments past the fourth cannot use ADDR, so load those first.
-    mov     rax, surface
+    mov     rax, canvas
     lea     r10, pictureStart
     lea     r11, blending
-    WINCALL UpdateLayeredWindow, mainWindow, 0, ADDR petPosition, ADDR pictureSize, rax, r10, 0, r11, ULW_ALPHA
-
+    WINCALL UpdateLayeredWindow, [rbx].ACTOR.window, 0, ADDR [rbx].ACTOR.shownX, ADDR pictureSize, rax, r10, 0, r11, ULW_ALPHA
 done:
     add     rsp, 48h
+    pop     rsi
+    pop     rbx
     ret
-paintPet ENDP
+createActor ENDP
 
 
 ; ----------------------------------------------------------------------------
-; movePet - move the window, unless it is there already
+; moveActor - move something's window to where it should be
 ;
-; Inputs:  ecx = left, edx = top
+; Inputs:  rcx = address of an ACTOR
 ; Output:  none
-; Changes: rax, rcx, rdx, r8 to r11, xmm0 to xmm5, flags, petPosition
+; Changes: rax, rcx, rdx, r8 to r11, xmm0 to xmm5, flags, shownX, shownY
 ; ----------------------------------------------------------------------------
-movePet PROC FRAME
-    sub     rsp, 48h                    ; 9 arguments again, as in paintPet
+moveActor PROC FRAME
+    sub     rsp, 48h                    ; 9 arguments again, as in createActor
     .allocstack 48h
     .endprolog
 
-    cmp     ecx, petPosition
+    mov     eax, [rcx].ACTOR.x
+    mov     edx, [rcx].ACTOR.y
+    sar     edx, PIXEL_SHIFT            ; sar keeps the sign. shr would not
+    cmp     eax, [rcx].ACTOR.shownX
     jne     move
-    cmp     edx, petPosition + 4
-    je      done
+    cmp     edx, [rcx].ACTOR.shownY
+    je      done                        ; it is there already
 move:
-    mov     petPosition, ecx
-    mov     petPosition + 4, edx
+    mov     [rcx].ACTOR.shownX, eax
+    mov     [rcx].ACTOR.shownY, edx
+    mov     r10, rcx
     ; No picture this time. Windows keeps the one it has and only moves it.
-    WINCALL UpdateLayeredWindow, mainWindow, 0, ADDR petPosition, 0, 0, 0, 0, 0, 0
+    WINCALL UpdateLayeredWindow, [r10].ACTOR.window, 0, ADDR [r10].ACTOR.shownX, 0, 0, 0, 0, 0, 0
 done:
     add     rsp, 48h
     ret
-movePet ENDP
+moveActor ENDP
 
 
 ; ----------------------------------------------------------------------------
-; windowProc - Windows calls this for every message sent to our window
+; petProc - Windows calls this for every message sent to the raccoon
 ;
 ; We never call it ourselves. Windows found its address in windowClass.
 ;
@@ -204,7 +210,7 @@ movePet ENDP
 ; Output:  rax = the answer, usually 0 for a message we handled
 ; Changes: rcx, rdx, r8 to r11, xmm0 to xmm5, flags
 ; ----------------------------------------------------------------------------
-windowProc PROC FRAME
+petProc PROC FRAME
     sub     rsp, 28h
     .allocstack 28h
     .endprolog
@@ -236,6 +242,6 @@ destroyed:
     xor     eax, eax
     add     rsp, 28h
     ret
-windowProc ENDP
+petProc ENDP
 
 END
