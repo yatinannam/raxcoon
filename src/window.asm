@@ -8,6 +8,7 @@ INCLUDE pet.inc
 EXTERN floorChanged:PROC                ; in physics.asm
 EXTERN pet:ACTOR
 EXTERN drawSprite:PROC                  ; in sprites.asm
+EXTERN drawText:PROC
 EXTERN spriteIdle:BYTE
 
 .const
@@ -27,7 +28,7 @@ blending        DB AC_SRC_OVER, 0, 255, AC_SRC_ALPHA
 .data?
 
 windowClass     WNDCLASSEX <>
-canvas          QWORD ?                 ; the drawing surface holding a picture
+canvas          QWORD ?                 ; the drawing surface holding the picture
 pixels          QWORD ?                 ; address of the picture's first pixel
 
 .code
@@ -113,35 +114,21 @@ createPet ENDP
 
 
 ; ----------------------------------------------------------------------------
-; createActor - open a see-through window and paint a sprite in it
+; createCanvas - make a picture in memory that everything gets drawn on
 ;
-; The window stays hidden. Windows keeps its own copy of the picture, so it
-; never needs to be redrawn just because something passed in front of it.
+; One is enough. Windows copies the picture into a window's own memory, so the
+; next drawing can go on the same canvas.
 ;
-; Inputs:  rcx = address of the ACTOR it belongs to
-;          rdx = address of its name
-;          r8  = address of the procedure that answers its messages
-;          r9  = address of the sprite
-; Output:  rax = 0 if anything failed
+; Inputs:  none
+; Output:  rax = 0 if it failed
 ; Changes: rcx, rdx, r8 to r11, xmm0 to xmm5, flags, canvas, pixels
 ; ----------------------------------------------------------------------------
-createActor PROC FRAME
-    push    rbx
-    .pushreg rbx
-    push    rsi
-    .pushreg rsi
-    ; UpdateLayeredWindow takes 9 arguments, so five go on the stack:
-    ; 20h of shadow space + 5 * 8 = 48h, which already ends in the 8 we need.
-    sub     rsp, 48h
-    .allocstack 48h
+createCanvas PROC FRAME
+    ; CreateDIBSection takes 6 arguments: 20h + 2 * 8 = 30h, plus 8 for
+    ; alignment.
+    sub     rsp, 38h
+    .allocstack 38h
     .endprolog
-    mov     rbx, rcx                    ; rbx = the actor
-    mov     rsi, r9                     ; rsi = the sprite
-
-    WINCALL openWindow, rdx, r8, WS_EX_LAYERED or WS_EX_TOPMOST or WS_EX_TOOLWINDOW or WS_EX_NOACTIVATE
-    mov     [rbx].ACTOR.window, rax
-    test    rax, rax
-    jz      done
 
     WINCALL CreateCompatibleDC, 0
     mov     canvas, rax
@@ -153,8 +140,81 @@ createActor PROC FRAME
     test    rax, rax
     jz      done
     WINCALL SelectObject, canvas, rax
+done:
+    add     rsp, 38h
+    ret
+createCanvas ENDP
 
-    WINCALL drawSprite, pixels, rsi
+
+; ----------------------------------------------------------------------------
+; createActor - open a see-through window for something, and paint it
+;
+; The window stays hidden for now.
+;
+; Inputs:  rcx = address of the ACTOR it belongs to
+;          rdx = address of its name
+;          r8  = address of the procedure that answers its messages
+;          r9  = address of the sprite
+; Output:  rax = 0 if anything failed
+; Changes: rcx, rdx, r8 to r11, xmm0 to xmm5, flags, and the actor
+; ----------------------------------------------------------------------------
+createActor PROC FRAME
+    push    rbx
+    .pushreg rbx
+    sub     rsp, 20h
+    .allocstack 20h
+    .endprolog
+    mov     rbx, rcx                    ; rbx = the actor
+    mov     [rbx].ACTOR.sprite, r9
+
+    WINCALL openWindow, rdx, r8, WS_EX_LAYERED or WS_EX_TOPMOST or WS_EX_TOOLWINDOW or WS_EX_NOACTIVATE
+    mov     [rbx].ACTOR.window, rax
+    test    rax, rax
+    jz      done
+    WINCALL paintActor, rbx
+done:
+    add     rsp, 20h
+    pop     rbx
+    ret
+createActor ENDP
+
+
+; ----------------------------------------------------------------------------
+; paintActor - draw something, and hand the picture to Windows
+;
+; Windows keeps its own copy, so this is only needed when the picture changes,
+; and not when something passes in front of it.
+;
+; Inputs:  rcx = address of an ACTOR
+; Output:  rax = 0 if it failed
+; Changes: rcx, rdx, r8 to r11, xmm0 to xmm5, flags, and what the actor shows
+; ----------------------------------------------------------------------------
+paintActor PROC FRAME
+    push    rbx
+    .pushreg rbx
+    ; UpdateLayeredWindow takes 9 arguments, so five go on the stack:
+    ; 20h of shadow space + 5 * 8 = 48h. With the push, 50h keeps rsp a
+    ; multiple of 16.
+    sub     rsp, 50h
+    .allocstack 50h
+    .endprolog
+    mov     rbx, rcx                    ; rbx = the actor
+
+    mov     rdx, [rbx].ACTOR.sprite
+    mov     [rbx].ACTOR.shownSprite, rdx
+    mov     r8d, [rbx].ACTOR.facingLeft
+    mov     [rbx].ACTOR.shownFacing, r8d
+    WINCALL drawSprite, pixels, rdx, r8
+    cmp     [rbx].ACTOR.text, 0
+    je      noText
+    WINCALL drawText, pixels, [rbx].ACTOR.text
+noText:
+
+    mov     eax, [rbx].ACTOR.x
+    mov     [rbx].ACTOR.shownX, eax
+    mov     eax, [rbx].ACTOR.y
+    sar     eax, PIXEL_SHIFT
+    mov     [rbx].ACTOR.shownY, eax
 
     ; This also gives the window its position and size.
     ; Arguments past the fourth cannot use ADDR, so load those first.
@@ -162,25 +222,33 @@ createActor PROC FRAME
     lea     r10, pictureStart
     lea     r11, blending
     WINCALL UpdateLayeredWindow, [rbx].ACTOR.window, 0, ADDR [rbx].ACTOR.shownX, ADDR pictureSize, rax, r10, 0, r11, ULW_ALPHA
-done:
-    add     rsp, 48h
-    pop     rsi
+    add     rsp, 50h
     pop     rbx
     ret
-createActor ENDP
+paintActor ENDP
 
 
 ; ----------------------------------------------------------------------------
-; moveActor - move something's window to where it should be
+; showActor - make something's window match what it should be
+;
+; Does as little as possible: paint it if it looks different, only move it if
+; it looks the same, and do nothing if nothing changed.
 ;
 ; Inputs:  rcx = address of an ACTOR
 ; Output:  none
-; Changes: rax, rcx, rdx, r8 to r11, xmm0 to xmm5, flags, shownX, shownY
+; Changes: rax, rcx, rdx, r8 to r11, xmm0 to xmm5, flags, and what it shows
 ; ----------------------------------------------------------------------------
-moveActor PROC FRAME
-    sub     rsp, 48h                    ; 9 arguments again, as in createActor
+showActor PROC FRAME
+    sub     rsp, 48h                    ; 9 arguments again, as in paintActor
     .allocstack 48h
     .endprolog
+
+    mov     rax, [rcx].ACTOR.sprite
+    cmp     rax, [rcx].ACTOR.shownSprite
+    jne     repaint
+    mov     eax, [rcx].ACTOR.facingLeft
+    cmp     eax, [rcx].ACTOR.shownFacing
+    jne     repaint
 
     mov     eax, [rcx].ACTOR.x
     mov     edx, [rcx].ACTOR.y
@@ -195,10 +263,13 @@ move:
     mov     r10, rcx
     ; No picture this time. Windows keeps the one it has and only moves it.
     WINCALL UpdateLayeredWindow, [r10].ACTOR.window, 0, ADDR [r10].ACTOR.shownX, 0, 0, 0, 0, 0, 0
+    jmp     done
+repaint:
+    call    paintActor
 done:
     add     rsp, 48h
     ret
-moveActor ENDP
+showActor ENDP
 
 
 ; ----------------------------------------------------------------------------

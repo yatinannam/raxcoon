@@ -9,6 +9,8 @@ INCLUDE win64.inc
 INCLUDE pet.inc
 
 EXTERN box:ACTOR                        ; in box.asm
+EXTERN bin:ACTOR                        ; in game.asm
+EXTERN snack:ACTOR
 EXTERN pet:ACTOR                        ; in physics.asm
 EXTERN screenInfo:MONITORINFO
 
@@ -106,6 +108,10 @@ lookAt PROC FRAME
     mov     rsi, rdx                    ; rsi = where to write
 
     cmp     rcx, pet.window             ; a raccoon cannot stand on itself
+    je      nothing
+    cmp     rcx, snack.window
+    je      nothing
+    cmp     rcx, bin.window
     je      nothing
     cmp     rcx, box.window
     je      ourBox

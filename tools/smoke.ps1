@@ -15,6 +15,10 @@
                    Minimises every other window, so only on GitHub
     Box            arrives when no window is open, can be dragged, and leaves.
                    Minimises every other window too, so only on GitHub
+    Win            plays a round of the game with the mouse, and must win.
+                   Minimises every other window too, so only on GitHub
+    Lose           plays a round by doing nothing, and must lose after exactly
+                   a minute. The same goes for this one
     Tray           icon, menu, Quit, second copies and a taskbar crash.
                    Changes a taskbar setting and restarts the taskbar, so it
                    only ever runs on GitHub
@@ -25,7 +29,7 @@
 #>
 param(
     [Parameter(Mandatory)][string]$Exe,
-    [Parameter(Mandatory)][ValidateSet('Behaviour', 'Gravity', 'Windows', 'Box', 'Tray', 'Stays', 'Frozen')][string]$Check,
+    [Parameter(Mandatory)][ValidateSet('Behaviour', 'Gravity', 'Windows', 'Box', 'Win', 'Lose', 'Tray', 'Stays', 'Frozen')][string]$Check,
     [string]$Screenshot,
     [switch]$OnThisPc
 )
@@ -230,6 +234,8 @@ function Start-Pet($Path) {
 
 function Get-Pet { [Native]::FindWindow('Raxcoon', [NullString]::Value) }
 function Get-Box { [Native]::FindWindow('RaxcoonBox', [NullString]::Value) }
+function Get-Snack { [Native]::FindWindow('RaxcoonSnack', [NullString]::Value) }
+function Get-Bin { [Native]::FindWindow('RaxcoonBin', [NullString]::Value) }
 
 function Get-RectOf($Window) {
     $rect = New-Object Native+Rect
@@ -574,7 +580,8 @@ function Test-Box($Path) {
         Assert ([Native]::GetForegroundWindow() -eq $focus) 'Dragging the box took focus.'
         Write-Host 'Lifts   the raccoon up and lets it down again, without taking focus'
 
-        # Pull the box away in one go.
+        # With the raccoon on it, the box is heavy. Pull it away in one go, and
+        # it must come along slowly, with the raccoon still on top.
         $box = Get-BoxRect
         $startX = $box.Left + 32; $startY = $box.Bottom - 15
         $null = [Native]::SetCursorPos($startX, $startY)
@@ -582,10 +589,21 @@ function Test-Box($Path) {
         [Native]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
         Wait-Briefly 100
         $null = [Native]::SetCursorPos($startX + 300, $startY)
-        Wait-Until { (Get-PetRect).Bottom -eq $floor } 3 'The box was pulled away, but the raccoon did not fall.'
+        $clock = [Diagnostics.Stopwatch]::StartNew()
+        Wait-Until { (Get-BoxRect).Left -eq $box.Left + 300 } 3 'The box did not come along.'
+        $seconds = [Math]::Round($clock.Elapsed.TotalSeconds, 1)
         [Native]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
-        Write-Host 'Drops   the raccoon when it is pulled away'
+        Wait-Briefly 200
+        Assert ($seconds -ge 0.4 -and $seconds -le 1) "The box took $seconds seconds for 300 pixels, expected about 0.6."
+        Assert ((Get-PetRect).Bottom -eq (Get-BoxRect).Top + $boxTop) 'The raccoon fell off.'
+        Write-Host "Heavy   with the raccoon on it: 300 pixels take $seconds seconds"
 
+        # The box never leaves while the raccoon is on it, so start over.
+        $process.Kill()
+        $process.WaitForExit()
+        $process = Start-Pet $Path
+        Wait-Until { [Native]::IsWindowVisible((Get-Box)) } 5 'No box came the second time.'
+        Wait-Until { (Get-BoxRect).Bottom -eq $floor } 5 'The box did not land the second time.'
         $form = New-StandIn 500 300 300 200
         Wait-Briefly 2000
         Assert ([Native]::IsWindowVisible((Get-Box))) 'The box left at once. Opening the Start menu for a moment would do that too.'
@@ -604,6 +622,184 @@ function Test-Box($Path) {
     }
     finally {
         [Native]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+        if (-not $process.HasExited) { $process.Kill() }
+    }
+}
+
+# Reads the sign above the bin from the screen, dot by dot. The letters are
+# written down here a second time on purpose, to catch mistakes in the program.
+$letters = @{
+    '111101101101111' = '0'; '010110010010111' = '1'; '111001111100111' = '2'; '111001111001111' = '3'
+    '101101111001001' = '4'; '111100111001111' = '5'; '111100111101111' = '6'; '111001001010010' = '7'
+    '111101111101111' = '8'; '111101111001111' = '9'; '010101111101101' = 'A'; '101101101111101' = 'W'
+    '101101010010010' = 'Y'
+}
+function Read-Sign {
+    $rect = Get-RectOf (Get-Bin)
+    $image = New-Object System.Drawing.Bitmap 64, 24
+    [System.Drawing.Graphics]::FromImage($image).CopyFromScreen($rect.Left, $rect.Top, 0, 0, $image.Size)
+    foreach ($count in 2, 3) {
+        $word = ''
+        for ($i = 0; $i -lt $count; $i++) {
+            $dots = ''
+            for ($dot = 0; $dot -lt 15; $dot++) {
+                $x = 34 - 8 * $count + 16 * $i + 4 * ($dot % 3) + 2
+                $y = 2 + 4 * [Math]::Floor($dot / 3) + 2
+                $dots += if ($image.GetPixel($x, $y).Name -eq 'fff4f1ea') { '1' } else { '0' }
+            }
+            $word += if ($letters[$dots]) { $letters[$dots] } else { '?' }
+        }
+        if ($word -notlike '*`?*') { return $word }
+    }
+    $word
+}
+
+# Does the raccoon on the screen match one of its two drawings, facing this way?
+# It walks while we look, so try a few places around where it was.
+function Test-Look($Left) {
+    $rect = Get-PetRect
+    $image = Save-Desktop
+    foreach ($name in 'idle', 'walk') {
+        $drawing = @(Get-ExpectedLook $name)
+        $points = foreach ($y in 2..31) { foreach ($x in 0..31) { if (($x + $y) % 5 -eq 0 -and $drawing[$y][$x] -ne 'ffffffff') { , @($x, $y) } } }
+        foreach ($shift in -4..24) {
+            $wrong = $false
+            foreach ($point in $points) {
+                $column = if ($Left) { 31 - $point[0] } else { $point[0] }
+                $x = $rect.Left + 2 * $column + $(if ($Left) { -$shift } else { $shift })
+                if ($x -lt 0 -or $x -ge $image.Width) { $wrong = $true; break }
+                if ($image.GetPixel($x, $rect.Top + 2 * $point[1]).Name -ne $drawing[$point[1]][$point[0]]) { $wrong = $true; break }
+            }
+            if (-not $wrong) { return $true }
+        }
+    }
+    $false
+}
+
+function Start-Round($Path) {
+    Clear-Desktop
+    $process = Start-Pet $Path
+    Show-Icon
+    Wait-Until { (Get-PetRect).Bottom -eq (Get-Floor) } 5 'It did not land on the taskbar.'
+    Assert (-not [Native]::IsWindowVisible((Get-Bin))) 'The bin is here before the round.'
+    Open-Menu ([Native]::FindWindow('RaxcoonTray', [NullString]::Value))
+    [System.Windows.Forms.SendKeys]::SendWait('{DOWN}{ENTER}')
+    Wait-Until { [Native]::IsWindowVisible((Get-Bin)) } 3 'Choosing Play did not bring out the bin.'
+    Assert ([Native]::IsWindowVisible((Get-Snack))) 'There is no snack.'
+    $process
+}
+
+# Plays the game the way a person would, with the mouse: push the box into the
+# raccoon, lift it to the snack, let go, and let it walk to the bin.
+function Test-Win($Path) {
+    $process = Start-Round $Path
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    $floor = Get-Floor
+    try {
+        $snack = Get-RectOf (Get-Snack)
+        Write-Host "Round   snack at $($snack.Left),$($snack.Top), bin at $((Get-RectOf (Get-Bin)).Left), box $([Native]::IsWindowVisible((Get-Box)))"
+        $tries = 0
+        $carrying = $false
+        while (-not $carrying) {
+            Assert ($clock.Elapsed.TotalSeconds -lt 50) "The robot could not reach the snack in 50 seconds and $tries tries."
+            $pet = Get-PetRect
+            $box = Get-BoxRect
+            if ($pet.Bottom -ne $floor -or $box.Bottom -ne $floor -or [Math]::Abs($pet.Left - $snack.Left) -gt 400) { Wait-Briefly 20; continue }
+
+            $tries++
+            $grabX = 32; $grabY = 49
+            $null = [Native]::SetCursorPos($box.Left + $grabX, $box.Top + $grabY)
+            Wait-Briefly 50
+            [Native]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
+            Wait-Briefly 50
+            $push = [Diagnostics.Stopwatch]::StartNew()
+            $on = $false
+            while (-not $on -and $push.ElapsedMilliseconds -lt 5000) {
+                $null = [Native]::SetCursorPos((Get-PetRect).Left + $grabX, $box.Top + $grabY)
+                Start-Sleep -Milliseconds 10
+                $on = (Get-PetRect).Bottom -eq (Get-BoxRect).Top + 24
+            }
+            if ($on) {
+                $null = [Native]::SetCursorPos($snack.Left + $grabX, $snack.Top + 40 + $grabY)
+                $lift = [Diagnostics.Stopwatch]::StartNew()
+                while (-not $carrying -and $lift.ElapsedMilliseconds -lt 2300) {
+                    Start-Sleep -Milliseconds 10
+                    $carrying = (Get-RectOf (Get-Snack)).Left -ne $snack.Left -or (Get-RectOf (Get-Snack)).Top -ne $snack.Top
+                }
+            }
+            if ($carrying -and $Screenshot) { $null = Save-Desktop $Screenshot }
+            [Native]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+            Wait-Briefly 100
+        }
+        $seconds = [Math]::Round($clock.Elapsed.TotalSeconds, 1)
+        Write-Host "Snack   reached after $seconds seconds, in try $tries"
+
+        Wait-Until { -not [Native]::IsWindowVisible((Get-Snack)) } (62 - $clock.Elapsed.TotalSeconds) "It never got to the bin. The sign says $(Read-Sign)."
+        $seconds = [Math]::Round($clock.Elapsed.TotalSeconds, 1)
+        $sign = Read-Sign
+        Assert ($sign -eq 'YAY') "The snack is gone, but the sign says $sign."
+        Write-Host "Won     after $seconds seconds, and the sign says YAY"
+        Wait-Until { -not [Native]::IsWindowVisible((Get-Bin)) } 6 'The bin stayed after the round.'
+        Write-Host "Passed  $Path"
+    }
+    catch {
+        if ($Screenshot) { $null = Save-Desktop $Screenshot }
+        throw
+    }
+    finally {
+        [Native]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+        if (-not $process.HasExited) { $process.Kill() }
+    }
+}
+
+function Test-Lose($Path) {
+    $process = Start-Round $Path
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    try {
+        $sign = Read-Sign
+        Assert ($sign -in '60', '59') "The round just started, but the sign says $sign."
+
+        # Watch it walk in both directions. Hops and rests do not count.
+        $speeds = @()
+        $looks = @{}
+        while ($clock.Elapsed.TotalSeconds -lt 25 -or $looks.Count -lt 2 -and $clock.Elapsed.TotalSeconds -lt 50) {
+            $from = Get-PetRect; $start = $clock.Elapsed.TotalSeconds
+            Wait-Briefly 400
+            $to = Get-PetRect; $time = $clock.Elapsed.TotalSeconds - $start
+            $speed = ($to.Left - $from.Left) / $time
+            if ($from.Top -eq $to.Top -and [Math]::Abs($speed) -gt 100 -and [Math]::Abs($speed) -lt 140) {
+                $speeds += [Math]::Abs($speed)
+                $way = if ($speed -lt 0) { 'left' } else { 'right' }
+                if (-not $looks[$way] -and (Test-Look ($way -eq 'left'))) { $looks[$way] = $true }
+            }
+        }
+        Assert ($looks['right'] -and $looks['left']) "Its picture was right only when facing: $($looks.Keys -join ', ')."
+        $speed = [Math]::Round(($speeds | Measure-Object -Average).Average)
+        Assert ([Math]::Abs($speed - 120) -le 6) "It walks $speed pixels per second, expected 120."
+        Write-Host "Walks   $speed pixels per second, turns at the sides, and faces where it goes"
+        if ($Screenshot) { $null = Save-Desktop $Screenshot }
+
+        $sign = [int](Read-Sign)
+        $right = 60 - $clock.Elapsed.TotalSeconds
+        Assert ([Math]::Abs($sign - $right) -le 1.5) "The sign says $sign, but $([Math]::Round($right, 1)) seconds are left."
+        Wait-Until { (Read-Sign) -eq 'AWW' } (63 - $clock.Elapsed.TotalSeconds) "Time is up, but the sign says $(Read-Sign)."
+        $seconds = [Math]::Round($clock.Elapsed.TotalSeconds, 1)
+        Assert ($seconds -ge 58.5 -and $seconds -le 61.5) "The round lasted $seconds seconds, expected 60."
+        Write-Host "Lost    after $seconds seconds of doing nothing, and the sign says AWW"
+
+        Wait-Until { -not [Native]::IsWindowVisible((Get-Bin)) -and -not [Native]::IsWindowVisible((Get-Snack)) } 6 'The bin or the snack stayed after the round.'
+        Wait-Briefly 1000
+        Assert ([Native]::Watch((Get-Pet), 1000, 2000).Count -eq 1) 'It does not come to rest after the round.'
+        $before = (Get-PetRect).Left
+        Wait-Briefly 1000
+        Assert ((Get-PetRect).Left -eq $before) 'It keeps walking after the round.'
+        Write-Host "Passed  $Path"
+    }
+    catch {
+        if ($Screenshot) { $null = Save-Desktop $Screenshot }
+        throw
+    }
+    finally {
         if (-not $process.HasExited) { $process.Kill() }
     }
 }
@@ -675,7 +871,7 @@ function Test-Tray($Path) {
         Wait-Briefly 2000
 
         Open-Menu $window
-        [System.Windows.Forms.SendKeys]::SendWait('{DOWN}{ENTER}')
+        [System.Windows.Forms.SendKeys]::SendWait('{UP}{ENTER}')       # the last line is Quit
         Assert ($process.WaitForExit(5000)) 'Still running 5 seconds after choosing Quit.'
         Assert ($process.ExitCode -eq 0) "Exit code was $($process.ExitCode), expected 0."
         Assert (-not (Get-IconRect $window)) 'The icon stayed behind after Quit.'
@@ -746,6 +942,8 @@ switch ($Check) {
     'Gravity' { Test-Gravity $Exe }
     'Windows' { Test-Windows $Exe }
     'Box' { Test-Box $Exe }
+    'Win' { Test-Win $Exe }
+    'Lose' { Test-Lose $Exe }
     'Tray' { Test-Tray $Exe }
     'Stays' { Test-Stays $Exe }
     'Frozen' { Test-Frozen $Exe }

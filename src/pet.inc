@@ -1,5 +1,5 @@
 ; ============================================================================
-; pet.inc - facts about the raccoon and its box that several files need
+; pet.inc - facts about the raccoon and its things that several files need
 ; ============================================================================
 
 SPRITE_SIZE     EQU 32                  ; width and height as drawn, in pixels
@@ -7,11 +7,19 @@ PET_SIZE        EQU SPRITE_SIZE * 2     ; and on the screen
 BOX_TOP         EQU 12 * 2              ; the box starts this far down its picture
 PIXEL_SHIFT     EQU 16                  ; fixed point, see physics.asm
 
-; Something of ours that falls, lands and gets carried along. The raccoon is
-; one and the box is another, so one set of rules moves both.
+; What gameState can be.
+NO_ROUND        EQU 0
+PLAYING         EQU 1
+ROUND_OVER      EQU 2                   ; the sign shows how it went
+
+; Something of ours on the desktop: the raccoon, the box, the snack or the bin.
+; Each has its own window. The first two also fall, land and get carried along.
 ACTOR STRUCT
     window          QWORD ?             ; the handle of its own window
     standingOn      QWORD ?             ; the window under its feet, 0 is the floor
+    sprite          QWORD ?             ; what it should look like
+    shownSprite     QWORD ?             ; what it looks like now. 0 means repaint
+    text            QWORD ?             ; letters to paint on top, or 0
     x               DWORD ?             ; left edge, in whole pixels
     y               DWORD ?             ; top edge, in fixed point
     speed           DWORD ?             ; fixed point, per step. Down is positive
@@ -22,6 +30,8 @@ ACTOR STRUCT
     shownX          DWORD ?             ; where its own window is on the screen
     shownY          DWORD ?
     here            DWORD ?             ; 1 while it is on the desktop
+    facingLeft      DWORD ?             ; 1 to draw it mirrored
+    shownFacing     DWORD ?             ; how it is drawn now
 ACTOR ENDS
 
 ; A window as the raccoon sees it: where it is, and whether to stand on it.

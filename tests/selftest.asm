@@ -10,6 +10,19 @@ INCLUDE win64.inc
 INCLUDE pet.inc
 
 EXTERN box:ACTOR                        ; in box.asm
+EXTERN moveToward:PROC
+EXTERN awwText:BYTE                     ; in game.asm
+EXTERN bin:ACTOR
+EXTERN boredLeft:DWORD
+EXTERN gameState:DWORD
+EXTERN hasSnack:DWORD
+EXTERN randomState:DWORD
+EXTERN sitLeft:DWORD
+EXTERN snack:ACTOR
+EXTERN startRound:PROC
+EXTERN updateGame:PROC
+EXTERN walkPet:PROC
+EXTERN yayText:BYTE
 EXTERN floorY:DWORD                     ; in physics.asm
 EXTERN followSurface:PROC
 EXTERN hopOnBox:PROC
@@ -18,6 +31,7 @@ EXTERN physicsStep:PROC
 EXTERN screenInfo:MONITORINFO
 EXTERN drawSprite:PROC                  ; in sprites.asm
 EXTERN palette:DWORD
+EXTERN createCanvas:PROC                ; in window.asm
 EXTERN noteWindow:PROC                  ; in world.asm
 EXTERN surfaceCount:DWORD
 EXTERN surfaces:SURFACE
@@ -128,7 +142,7 @@ start PROC FRAME
     ; 12 to 17: a sprite is drawn at twice its size, with the left and right
     ; pixels of a byte the right way round, and nothing past the end.
     mov     afterPicture, 12345678h
-    WINCALL drawSprite, ADDR picture, ADDR testSprite
+    WINCALL drawSprite, ADDR picture, ADDR testSprite, 0
     mov     eax, palette + 4
     EXPECT  12, picture, eax
     mov     eax, palette + 4
@@ -272,7 +286,153 @@ start PROC FRAME
     WINCALL noteWindow, OUR_BOX
     EXPECT  43, surfaceCount, FULL_LIST
 
+    ; ---- Mirroring ----
+
+    ; 44 to 46: the first pixel of a row ends up last, and the last one first.
+    WINCALL drawSprite, ADDR picture, ADDR testSprite, 1
+    mov     eax, palette + 4
+    EXPECT  44, picture + (PET_SIZE - 1) * 4, eax
+    EXPECT  45, picture, 0
+    mov     eax, palette + 8
+    EXPECT  46, picture + (PET_SIZE - 1) * PET_SIZE * 4, eax
+
+    ; ---- Walking ----
+
+    ; Painting needs a canvas and pictures. The windows do not exist, so
+    ; Windows refuses to show them, and that is fine here.
+    call    createCanvas
+    lea     rax, testSprite
+    mov     snack.sprite, rax
+    mov     bin.sprite, rax
+    mov     box.sprite, rax
+    mov     box.x, 600
+    mov     surfaceCount, 0
+
+    ; 47: without a round, it stays where it is.
+    PLACE   500, 0, 500
+    mov     pet.resting, 1
+    mov     ecx, 1
+    call    walkPet
+    EXPECT  47, pet.x, 100
+
+    ; 48 and 49: in a round it walks, and turns around at the side.
+    mov     randomState, 12345
+    call    startRound
+    mov     ecx, 3
+    call    walkPet
+    EXPECT  48, pet.x, 106
+    mov     pet.x, 1000 - PET_SIZE - 1
+    mov     ecx, 1
+    call    walkPet
+    EXPECT  49, pet.x, 1000 - PET_SIZE
+    EXPECT  50, pet.facingLeft, 1
+    mov     ecx, 1
+    call    walkPet
+    EXPECT  51, pet.x, 1000 - PET_SIZE - 2
+
+    ; 52: it walks off the edge of a window.
+    mov     pet.facingLeft, 0
+    call    standOnNotepad
+    mov     pet.x, 400 - PET_SIZE / 2 - 1
+    mov     ecx, 1
+    call    walkPet
+    call    follow
+    EXPECT  52, pet.resting, 0
+
+    ; 53 to 55: it sits on the box for two seconds, then leaves, and does not
+    ; want the box again right away.
+    call    startRound
+    PLACE   500, 0, 500
+    mov     pet.resting, 1
+    mov     pet.standingOn, OUR_BOX
+    mov     ecx, 120
+    call    walkPet
+    EXPECT  53, pet.x, 100
+    mov     ecx, 1
+    call    walkPet
+    EXPECT  54, pet.x, 102
+    mov     box.x, 90
+    mov     pet.standingOn, 0
+    call    hopOnBox
+    EXPECT  55, pet.standingOn, 0
+    mov     box.x, 600
+
+    ; 56 to 58: a heavy box goes only so far, in both directions, and does not
+    ; overshoot.
+    WINCALL moveToward, 0, 100, 8
+    EXPECT  56, eax, 8
+    WINCALL moveToward, 0, -100, 8
+    EXPECT  57, eax, -8
+    WINCALL moveToward, 0, 5, 8
+    EXPECT  58, eax, 5
+
+    ; ---- Rounds ----
+
+    ; 59 to 62: win one. Touch the snack, then touch the bin.
+    call    startRound
+    PLACE   0, 0, 500
+    mov     eax, snack.x
+    mov     pet.x, eax
+    mov     eax, snack.y
+    mov     pet.y, eax
+    mov     ecx, 1
+    call    updateGame
+    EXPECT  59, hasSnack, 1
+    EXPECT  60, gameState, PLAYING
+    mov     eax, bin.x
+    mov     pet.x, eax
+    mov     pet.y, 500 * PIXEL
+    mov     ecx, 1
+    call    updateGame
+    EXPECT  61, gameState, ROUND_OVER
+    lea     rax, yayText
+    EXPECT  62, bin.text, rax
+
+    ; 63: the result goes away by itself.
+    mov     ecx, 240
+    call    updateGame
+    EXPECT  63, gameState, NO_ROUND
+
+    ; 64 to 66: lose one, exactly when a minute is over.
+    call    startRound
+    PLACE   500, 0, 500
+    mov     ecx, 3599
+    call    updateGame
+    EXPECT  64, gameState, PLAYING
+    mov     ecx, 1
+    call    updateGame
+    EXPECT  65, gameState, ROUND_OVER
+    lea     rax, awwText
+    EXPECT  66, bin.text, rax
+
+    ; 67 to 69: in a thousand rounds, the snack is always on the screen, never
+    ; too high for a raccoon, never too low, and always far from the bin.
+    mov     ebx, 1000                   ; nobody is waiting for our rbx
+anotherRound:
+    call    startRound
+    mov     eax, snack.x
+    cmp     eax, 1000 - PET_SIZE
+    ja      badX                        ; ja also catches negative numbers
+    mov     eax, snack.y
+    sar     eax, PIXEL_SHIFT
+    sub     eax, PET_SIZE
+    cmp     eax, 700 / 2 - PET_SIZE
+    jae     badY
+    mov     eax, snack.x
+    sub     eax, bin.x
+    add     eax, 400
+    cmp     eax, 800
+    jb      badBin
+    dec     ebx
+    jnz     anotherRound
+
     WINCALL ExitProcess, 0
+badX:
+    WINCALL ExitProcess, 67
+badY:
+    WINCALL ExitProcess, 68
+badBin:
+    WINCALL ExitProcess, 69
     int     3
 start ENDP
 

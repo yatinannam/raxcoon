@@ -13,7 +13,11 @@ EXTERN now:QWORD                        ; in clock.asm
 EXTERN stepsDue:PROC
 EXTERN ticksPerStep:QWORD
 EXTERN wakeAfter:PROC
-EXTERN moveActor:PROC                   ; in window.asm
+EXTERN boredLeft:DWORD                  ; in game.asm
+EXTERN gameState:DWORD
+EXTERN updateGame:PROC
+EXTERN walkPet:PROC
+EXTERN showActor:PROC                   ; in window.asm
 EXTERN findEntry:PROC                   ; in world.asm
 EXTERN findSurface:PROC
 EXTERN isCovered:PROC
@@ -244,6 +248,8 @@ hopOnBox PROC FRAME
     .allocstack 28h
     .endprolog
 
+    cmp     boredLeft, 0
+    jg      done                        ; it has seen enough of that box for now
     mov     rax, box.window
     cmp     pet.standingOn, rax
     je      done                        ; already on it
@@ -456,7 +462,7 @@ falling:
     je      falling
 
 show:
-    WINCALL moveActor, rbx
+    WINCALL showActor, rbx
     add     rsp, 20h
     pop     rdi
     pop     rsi
@@ -471,7 +477,7 @@ updateActor ENDP
 ; The less there is to do, the less we do. While something falls, look for
 ; windows on every step. While something stands on a window, check that one
 ; window on every step and look for others 10 times per second. While all is
-; still on the floor, wake up once a second.
+; still on the floor, wake up once a second. During a round, never sleep in.
 ;
 ; Inputs:  none
 ; Output:  none
@@ -519,20 +525,27 @@ looked:
     ; The box goes first, because the raccoon may be standing on it.
     cmp     boxHeld, 0
     je      boxIsFree
+    mov     ecx, ebx
     call    carryBox
-    WINCALL moveActor, ADDR box
+    WINCALL showActor, ADDR box
     jmp     boxDone
 boxIsFree:
     cmp     box.here, 0
     je      boxDone
     WINCALL updateActor, ADDR box, rbx, rsi
 boxDone:
+    mov     ecx, ebx
+    call    walkPet
     WINCALL updateActor, ADDR pet, rbx, rsi
     call    hopOnBox
-    WINCALL moveActor, ADDR pet
+    mov     ecx, ebx
+    call    updateGame
+    WINCALL showActor, ADDR pet
 
 sleepAgain:
     mov     ecx, 1
+    cmp     gameState, NO_ROUND
+    jne     setTimer
     mov     eax, pet.resting
     and     eax, box.resting
     jz      setTimer

@@ -7,15 +7,18 @@
 
 INCLUDE win64.inc
 
+EXTERN startRound:PROC                  ; in game.asm
 EXTERN openWindow:PROC                  ; in window.asm
 
 WM_TRAYICON     EQU WM_APP + 1          ; our own message: the icon was used
-MENU_QUIT       EQU 1                   ; our own number for the Quit line
+MENU_QUIT       EQU 1                   ; our own numbers for the menu's lines
+MENU_PLAY       EQU 2
 
 .const
 
 trayName        DB "RaxcoonTray", 0     ; the class name of the hidden window
 taskbarMessage  DB "TaskbarCreated", 0  ; Windows defines this exact text
+playText        DB "Play", 0
 quitText        DB "Quit", 0
 iconTip         DB "Raxcoon", 0         ; exactly 8 bytes, counting the zero
 
@@ -58,6 +61,9 @@ createTray PROC FRAME
     WINCALL CreatePopupMenu
     mov     trayMenu, rax
     test    rax, rax
+    jz      done
+    WINCALL AppendMenuA, trayMenu, MF_STRING, MENU_PLAY, ADDR playText
+    test    eax, eax
     jz      done
     WINCALL AppendMenuA, trayMenu, MF_STRING, MENU_QUIT, ADDR quitText
     test    eax, eax
@@ -152,9 +158,14 @@ showMenu PROC FRAME
     ; stops the menu from closing at once the next time it opens.
     WINCALL PostMessageA, trayIcon.hWnd, WM_NULL, 0, 0
 
+    cmp     ebx, MENU_PLAY
+    je      play
     cmp     ebx, MENU_QUIT
     jne     done
     WINCALL PostQuitMessage, 0
+    jmp     done
+play:
+    call    startRound
 
 done:
     add     rsp, 40h

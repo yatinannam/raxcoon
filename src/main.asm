@@ -10,7 +10,9 @@ EXTERN startClock:PROC
 EXTERN startPhysics:PROC                ; in physics.asm
 EXTERN updateWorld:PROC
 EXTERN createBox:PROC                   ; in box.asm
-EXTERN createPet:PROC                   ; in window.asm
+EXTERN createGame:PROC                  ; in game.asm
+EXTERN createCanvas:PROC                ; in window.asm
+EXTERN createPet:PROC
 EXTERN createTray:PROC                  ; in tray.asm
 EXTERN removeTray:PROC
 EXTERN trayIcon:NOTIFYICONDATA
@@ -71,6 +73,12 @@ start PROC FRAME
     jz      failed
     call    startPhysics
     test    eax, eax
+    jz      failed
+    call    createCanvas
+    test    rax, rax
+    jz      failed
+    call    createGame
+    test    rax, rax
     jz      failed
     call    createBox
     test    rax, rax

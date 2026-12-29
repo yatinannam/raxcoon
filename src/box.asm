@@ -14,13 +14,15 @@ EXTERN pet:ACTOR
 EXTERN screenInfo:MONITORINFO
 EXTERN now:QWORD                        ; in clock.asm
 EXTERN ticksPerSecond:QWORD
+EXTERN gameState:DWORD                  ; in game.asm
 EXTERN createActor:PROC                 ; in window.asm
-EXTERN moveActor:PROC
+EXTERN showActor:PROC
 EXTERN spriteBox:BYTE                   ; in sprites.asm
 EXTERN windowsOpen:DWORD                ; in world.asm
 
 BOX_DISTANCE    EQU 160                 ; how far from the raccoon it drops
 BOX_PATIENCE    EQU 5                   ; seconds before an unneeded box leaves
+CARRY_SPEED     EQU 8                   ; pixels per step with a raccoon on it
 
 .const
 
@@ -60,11 +62,13 @@ createBox ENDP
 
 
 ; ----------------------------------------------------------------------------
-; tidyBox - bring the box when no window is open, and take it away later
+; tidyBox - bring the box when it is needed, and take it away later
+;
+; It is needed during a round, and whenever no window is open.
 ;
 ; Call this after scanWindows.
 ;
-; Inputs:  windowsOpen
+; Inputs:  windowsOpen, gameState
 ; Output:  none
 ; Changes: rax, rcx, rdx, r8 to r11, xmm0 to xmm5, flags, box
 ; ----------------------------------------------------------------------------
@@ -73,8 +77,11 @@ tidyBox PROC FRAME
     .allocstack 28h
     .endprolog
 
+    cmp     gameState, PLAYING
+    je      needed
     cmp     windowsOpen, 0
     jne     notNeeded
+needed:
     mov     notNeededSince, 0
     cmp     box.here, 0
     jne     done
@@ -143,7 +150,7 @@ fits:
     mov     box.here, 1
 
     ; Move it before showing it, or it would flash up in its old place.
-    WINCALL moveActor, ADDR box
+    WINCALL showActor, ADDR box
     WINCALL ShowWindow, box.window, SW_SHOWNOACTIVATE
     add     rsp, 28h
     ret
@@ -172,40 +179,84 @@ hideBox ENDP
 
 
 ; ----------------------------------------------------------------------------
-; carryBox - keep the box under the mouse pointer while the player holds it
+; carryBox - bring the box to the mouse pointer while the player holds it
 ;
-; Inputs:  none
+; An empty box is light and goes wherever the mouse goes. With a raccoon on it,
+; it is heavy and lags behind. Without that, a round would take three seconds:
+; box to raccoon, raccoon to snack, raccoon to bin.
+;
+; Inputs:  ecx = steps taken
 ; Output:  none
 ; Changes: rax, rcx, rdx, r8 to r11, xmm0 to xmm5, flags, box
 ; ----------------------------------------------------------------------------
 carryBox PROC FRAME
-    sub     rsp, 28h
-    .allocstack 28h
+    push    rbx
+    .pushreg rbx
+    sub     rsp, 20h
+    .allocstack 20h
     .endprolog
 
+    imul    ebx, ecx, CARRY_SPEED       ; ebx = how far it can go at most
+    mov     rax, box.window
+    cmp     pet.standingOn, rax
+    je      heavy
+    mov     ebx, 100000                 ; further than any screen is wide
+heavy:
+
     WINCALL GetCursorPos, ADDR mouseX
-    mov     eax, mouseX
-    sub     eax, grabX
+    mov     ecx, box.x
+    mov     edx, mouseX
+    sub     edx, grabX
+    mov     r8d, ebx
+    call    moveToward
     mov     box.x, eax
     WINCALL keepOnScreen, ADDR box
 
-    mov     eax, mouseY
-    sub     eax, grabY
-    mov     ecx, screenInfo.workTop
-    sub     ecx, BOX_TOP
-    cmp     eax, ecx
-    cmovl   eax, ecx                    ; not above the top of the screen
+    mov     edx, mouseY
+    sub     edx, grabY
+    mov     eax, screenInfo.workTop
+    sub     eax, BOX_TOP
+    cmp     edx, eax
+    cmovl   edx, eax                    ; not above the top of the screen
+    mov     eax, floorY
+    sar     eax, PIXEL_SHIFT
+    cmp     edx, eax
+    cmovg   edx, eax                    ; and not through the floor
+    mov     ecx, box.y
+    sar     ecx, PIXEL_SHIFT
+    mov     r8d, ebx
+    call    moveToward
     shl     eax, PIXEL_SHIFT
-    cmp     eax, floorY
-    cmovg   eax, floorY                 ; and not through the floor
     mov     box.y, eax
 
     mov     box.speed, 0
     mov     box.standingOn, 0
     mov     box.resting, 1              ; held things do not fall
-    add     rsp, 28h
+    add     rsp, 20h
+    pop     rbx
     ret
 carryBox ENDP
+
+
+; ----------------------------------------------------------------------------
+; moveToward - go from one number toward another, but only so far
+;
+; Inputs:  ecx = where we are, edx = where we want to be
+;          r8d = how far we can go, more than 0
+; Output:  eax = where we end up
+; Changes: r8, flags
+; ----------------------------------------------------------------------------
+moveToward PROC
+    mov     eax, edx
+    sub     eax, ecx                    ; eax = the whole way
+    cmp     eax, r8d
+    cmovg   eax, r8d
+    neg     r8d
+    cmp     eax, r8d
+    cmovl   eax, r8d
+    add     eax, ecx
+    ret
+moveToward ENDP
 
 
 ; ----------------------------------------------------------------------------
