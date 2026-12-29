@@ -6,7 +6,7 @@
 
 **A raccoon moves onto your desktop. Your open windows are the level. It wants the doughnut.**
 
-Written entirely in x64 assembly: 65,024 bytes, of which 3,377 are pictures of a raccoon and 45,476 are noises.
+Written entirely in x64 assembly. It takes exactly 64 KB: 3,377 bytes of raccoon pictures, 45,476 bytes of noises, and the rest is mischief.
 
 ## Trash Night
 

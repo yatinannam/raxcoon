@@ -491,8 +491,15 @@ function Clear-Desktop {
     Wait-Briefly 1000
     [Native]::ClearDesktop($true) | ForEach-Object { Write-Host "Setup   hid a window that would not minimise: $_" }
     Wait-Briefly 300
-    $left = [Native]::ClearDesktop($true)
-    Assert ($left.Count -eq 0) "Test setup failed: these windows would not go away: $($left -join '; ')"
+    # Tooltips of the taskbar come and go as they please, so ask more than once,
+    # and keep the mouse away from them.
+    $null = [Native]::SetCursorPos(500, 100)
+    for ($try = 1; $try -le 10; $try++) {
+        $left = [Native]::ClearDesktop($true)
+        if ($left.Count -eq 0) { return }
+        Wait-Briefly 500
+    }
+    throw "Test setup failed: these windows would not go away: $($left -join '; ')"
 }
 
 # An ordinary window in front of all others, standing in for one of the user's.
