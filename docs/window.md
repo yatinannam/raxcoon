@@ -1,8 +1,8 @@
 # window.asm
 
-Source: [src/window.asm](../src/window.asm). Uses [win64.inc](win64.md) and [physics.asm](physics.md). Called by [main.asm](main.md), [physics.asm](physics.md) and [tray.asm](tray.md).
+Source: [src/window.asm](../src/window.asm). Uses [win64.inc](win64.md), [physics.asm](physics.md) and [sprites.asm](sprites.md). Called by [main.asm](main.md), [physics.asm](physics.md) and [tray.asm](tray.md).
 
-Our see-through window, and the picture in it. For now the picture is an orange square with its corners cut off.
+Our see-through window, and the picture in it.
 
 ## openWindow
 
@@ -34,7 +34,7 @@ What makes it a pet and not a normal window is the style:
 
 - **Inputs:** `mainWindow`
 - **Output:** 0 in `eax` if anything failed
-- **Calls:** `CreateCompatibleDC`, `CreateDIBSection`, `SelectObject`, `drawSquare`, `UpdateLayeredWindow`
+- **Calls:** `CreateCompatibleDC`, `CreateDIBSection`, `SelectObject`, `drawSprite` in [sprites.asm](sprites.md), `UpdateLayeredWindow`
 
 Makes a picture in memory, draws on it, and hands it to Windows together with the window's position and size. Windows keeps a copy, so nothing needs redrawing when another window passes in front.
 
@@ -47,14 +47,6 @@ Windows also uses the picture to decide who gets a click. Where a pixel is fully
 - **Calls:** `UpdateLayeredWindow`
 
 Moves the window. If it is there already, it does nothing. The picture stays the same, so Windows only needs the new position.
-
-## drawSquare
-
-- **Inputs:** `rcx` = address of the first pixel
-- **Output:** none
-- **Calls:** nothing
-
-Visits all 4,096 pixels, one row at a time. For each one it adds the distance to the nearest side and the distance to the nearest top or bottom edge. That sum is small only near a corner, so those pixels stay see-through.
 
 ## windowProc
 

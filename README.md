@@ -1,12 +1,8 @@
 # Raxcoon
 
-```
-    /\_____/\
-   /         \
-  | ##o# #o## |     "Nice title bar.
-   \    v    /       Would be a shame if someone sat on it."
-    '-.___.-'
-```
+![A pixel art raccoon, looking sideways with its paws together](docs/raccoon.png)
+
+> "Nice title bar. Would be a shame if someone sat on it."
 
 A tiny desktop game where your open windows are the level, and a raccoon would like your snacks.
 
@@ -32,9 +28,9 @@ Between rounds it lives on your desktop, chases your cursor, and naps when you l
 
 ## What works today
 
-An orange square falls out of the sky, lands on your taskbar, and lies there. It obeys gravity at exactly 60 steps per second, on any screen. Its corners are cut off, and you can click straight through the gaps. It stays until you right-click its icon near the clock and choose Quit. If you cannot find the icon, look behind the small arrow. Raccoons like it there.
+A raccoon falls out of the sky, lands on your taskbar, and sits there with its paws together, up to something. It obeys gravity at exactly 60 steps per second, on any screen. You can click straight through the gaps around it, even the one between its tail and its head. It stays until you right-click its icon near the clock and choose Quit. If you cannot find the icon, look behind the small arrow. Raccoons like it there.
 
-The square is a stand-in. The raccoon is in its trailer. But the whole program is 7,680 bytes, which is smaller than most pictures of an orange square. The target for the finished game is under 20 KB, with no libraries beyond what ships with Windows.
+That is all it does so far. It cannot walk yet, and it does not blink. But the whole program, raccoon included, is 8,192 bytes. The picture at the top of this page is 6,591, and it cannot even fall. The target for the finished game is under 20 KB, with no libraries beyond what ships with Windows.
 
 ## House rules
 
@@ -77,6 +73,7 @@ Tiny unsigned programs written in assembly are unusual, and antivirus software i
 - [docs/clock.md](docs/clock.md): how time becomes steps
 - [docs/physics.md](docs/physics.md): gravity, and the floor
 - [docs/window.md](docs/window.md): the see-through window and the picture in it
+- [docs/sprites.md](docs/sprites.md): how a text file becomes a raccoon, and how to redraw it
 - [docs/tray.md](docs/tray.md): the icon near the clock, and the way out
 - [docs/win64.md](docs/win64.md): the macro that makes calling Windows bearable
 - [docs/build.md](docs/build.md): how it is built, checked and sandboxed
@@ -89,9 +86,10 @@ Tiny unsigned programs written in assembly are unusual, and antivirus software i
 - [x] Become see-through, in places
 - [x] Learn to leave when asked
 - [x] Discover gravity
+- [x] Look like a raccoon
 - [ ] Stand on a window
 - [ ] Steal one snack
-- [ ] Look like a raccoon
+- [ ] Move like a raccoon
 - [ ] Steal many snacks
 - [ ] Be thrown, forgive you
 - [ ] Learn manners

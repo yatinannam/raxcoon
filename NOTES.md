@@ -142,7 +142,7 @@ Windows expects each colour to be multiplied by its alpha already. This is calle
 
 ### Your turn
 
-Look for `YOUR TURN` in `src/window.asm`. Make the square half see-through, first the wrong way and then the right way.
+The square has since been replaced by a raccoon, and this exercise moved with it. See milestone 2b. To look at the square's code again, run `git show e7f49a5:src/window.asm`.
 
 ## Milestone 1c: a way out
 
@@ -221,3 +221,35 @@ Both shift right. `shr` fills the gap with zeros, and `sar` fills it with copies
 ### Your turn
 
 Look for `YOUR TURN` in `src/physics.asm`. Make the raccoon bounce.
+
+## Milestone 2b: a raccoon
+
+Code: [src/sprites.asm](src/sprites.asm). Drawing: [sprites/idle.txt](sprites/idle.txt). Walkthrough: [docs/sprites.md](docs/sprites.md).
+
+### What is new
+
+**Numbers in place of colours.** A full colour takes 4 bytes. The raccoon only has 10 of them, plus see-through, so each pixel stores a number from 0 to 15 that says which colour to use. The list of colours is called a palette. It works like painting by numbers.
+
+**Half a byte.** A number from 0 to 15 needs 4 bits, and a byte has 8, so two pixels share each byte. In hexadecimal you can see them: in `35h`, the left pixel is colour 3 and the right one is colour 5. To get the left one, shift right by 4 bits. To get the right one, keep only the lower 4 bits with `and`.
+
+**Looking something up in a list.** `[r8 + rax * 4]` means: start at `r8`, then go `rax` items further, at 4 bytes each. The processor does this sum as part of reading memory. It can multiply by 1, 2, 4 or 8.
+
+**New instructions:**
+
+| Instruction | Meaning |
+|---|---|
+| `and eax, 0Fh` | Keep only the bits that are also set in `0Fh`, which is the lower 4 |
+| `test r10d, 1` | Look at the lowest bit only. It is 1 for odd numbers |
+| `movzx eax, byte ptr [rdx + r11]` | Read one byte, and clear the rest of the register |
+
+### Why not write [palette + rax * 4]?
+
+Because a program may be loaded anywhere in memory, addresses inside it are written as a distance from the current instruction. The processor can do that, or add a register times 4, but not both at once. So `lea r8, palette` fetches the address first.
+
+### The bug we avoided
+
+**Drawing past the end.** Each pixel is written to the current row and to the row below. After a row of the sprite, the next free row is two further down, not one. Without the extra step, every row would overwrite half of the one before, and the raccoon would come out squashed. Skip one row too many, and it writes past the end of the picture, over memory that belongs to something else. The self-test puts a known number right after the picture and checks that it survives.
+
+### Your turn
+
+Look for `YOUR TURN` in `src/sprites.asm`. Make a ghost raccoon, first the wrong way and then the right way. The sandbox's Behaviour check will complain that the colours are off, because it compares every pixel with the drawing.

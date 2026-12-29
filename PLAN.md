@@ -85,9 +85,9 @@ raxcoon/
     raxcoon.rc         version info, icon, manifest
     raxcoon.manifest   PerMonitorV2 DPI awareness, asInvoker
     allowed-imports.txt  the only Windows functions the program may use
-  sprites/*.txt        text-grid pixel art
+  sprites/*.txt        text-grid pixel art, and palette.txt with the colours
   tests/selftest.asm   a separate test program, see Testing
-  tools/sprites.ps1    turns sprites/*.txt into src/sprites.inc
+  tools/sprites.ps1    turns sprites/*.txt into sprites.inc, in the build folder
   tools/smoke.ps1      starts the program in a virtual machine and checks it
   docs/                one page per source file
   graphify-out/        generated map of the project
@@ -252,4 +252,4 @@ Desktop pets are an old idea. The eSheep remake, for example, already falls to t
 - [x] 1b. Transparent square and emergency exit
 - [x] 1c. Tray icon with Quit, and only one copy
 - [x] 2. Gravity
-- [ ] 2b. One still raccoon in place of the square
+- [x] 2b. One still raccoon in place of the square

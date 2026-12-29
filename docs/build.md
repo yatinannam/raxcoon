@@ -1,15 +1,16 @@
 # Building and sandboxing
 
-Scripts: [build.ps1](../build.ps1), [tools/smoke.ps1](../tools/smoke.ps1), [sandbox.yml](../.github/workflows/sandbox.yml).
+Scripts: [build.ps1](../build.ps1), [tools/sprites.ps1](../tools/sprites.ps1), [tools/smoke.ps1](../tools/smoke.ps1), [sandbox.yml](../.github/workflows/sandbox.yml).
 
 ## build.ps1
 
 1. Finds the assembler, linker and Windows SDK.
-2. Assembles every `.asm` file in `src`. Warnings count as errors.
-3. Compiles `raxcoon.rc`, which puts the manifest inside the `.exe`.
-4. Links everything with no C runtime.
-5. Runs the permission check below.
-6. Prints the size.
+2. Turns [the drawings](sprites.md) into data.
+3. Assembles every `.asm` file in `src`. Warnings count as errors.
+4. Compiles `raxcoon.rc`, which puts the manifest inside the `.exe`.
+5. Links everything with no C runtime.
+6. Runs the permission check below.
+7. Prints the size.
 
 It starts the raccoon only if you pass `-Run`.
 
@@ -19,7 +20,7 @@ Output goes to `%LOCALAPPDATA%\raxcoon\build`. The project may live in a synced 
 
 ## The self-test
 
-`build.ps1 -Test` also builds a second program from the same code, with [tests/selftest.asm](../tests/selftest.asm) in place of `main.asm`. It runs [the physics](physics.md) on made-up numbers: a fall at 10,000 pixels per step, a floor that rises, positions above the top of the screen. It opens no window. If a check fails, the build says which one.
+`build.ps1 -Test` also builds a second program from the same code, with [tests/selftest.asm](../tests/selftest.asm) in place of `main.asm`. It runs [the physics](physics.md) on made-up numbers: a fall at 10,000 pixels per step, a floor that rises, positions above the top of the screen. It also draws a tiny test sprite into memory and checks the corners. It opens no window. If a check fails, the build says which one.
 
 It is a separate program so that no test code ends up inside the raccoon.
 
@@ -38,8 +39,8 @@ Every push to `main` starts ten new Windows virtual machines at GitHub, one for 
 **Behaviour.** With an ordinary window underneath, it checks that the pet:
 
 - lands on the taskbar
-- is 64 by 64 pixels, solid in the middle and see-through at all four corners
-- lets clicks through at the corners, and stops them in the middle
+- is 64 by 64 pixels, and every one of them matches [the drawing](sprites.md)
+- lets clicks through the gaps, even between the tail and the head, and stops them on the raccoon
 - never takes focus, neither when it appears nor when it is clicked, so typing is not interrupted
 - uses at most 100 ms of processor time in 3 idle seconds, and keeps responding
 - closes when asked, with exit code 0
