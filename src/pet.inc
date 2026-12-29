@@ -12,6 +12,21 @@ NO_ROUND        EQU 0
 PLAYING         EQU 1
 ROUND_OVER      EQU 2                   ; the sign shows how it went
 
+; What the raccoon can be doing. The tables in brain.asm use these numbers.
+IS_IDLE         EQU 0
+IS_WALKING      EQU 1
+IS_FALLING      EQU 2
+IS_LANDING      EQU 3
+IS_SITTING      EQU 4
+IS_SLEEPING     EQU 5
+
+; One picture of a film. See brain.asm.
+SHOT STRUCT
+    drawing         DWORD ?             ; where it is, from the start of the program
+    steps           WORD ?              ; how long to show it. 0 ends the film
+    head            SWORD ?             ; how many pixels lower the head is
+SHOT ENDS
+
 ; Something of ours on the desktop: the raccoon, the box, the snack or the bin.
 ; Each has its own window. The first two also fall, land and get carried along.
 ACTOR STRUCT

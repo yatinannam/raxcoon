@@ -73,6 +73,20 @@ if ($Picture) {
     return
 }
 
+# Packs a drawing the way drawSprite in src\sprites.asm unpacks it. Each byte
+# is a colour in its upper half, and in its lower half how many more pixels
+# after this one have it too.
+function Pack-Sprite($Rows) {
+    $pixels = $Rows -join ''
+    $at = 0
+    while ($at -lt $pixels.Length) {
+        $more = 0
+        while ($more -lt 15 -and $at + $more + 1 -lt $pixels.Length -and $pixels[$at + $more + 1] -ceq $pixels[$at]) { $more++ }
+        '0{0:X}{1:X}h' -f $numbers[$pixels[$at]], $more
+        $at += $more + 1
+    }
+}
+
 $text = @(
     '; Made by tools\sprites.ps1. Change the drawings in the sprites folder instead.',
     '',
@@ -81,12 +95,17 @@ $text = @(
     'palette LABEL DWORD'
 )
 $text += $colours | ForEach-Object { "    DD 0${_}h" }
+$drawings = 0
+$total = 0
 foreach ($file in Get-ChildItem $folder -Filter *.txt | Where-Object { $_.Name -ne 'palette.txt' }) {
     $label = 'sprite' + $file.BaseName.Substring(0, 1).ToUpper() + $file.BaseName.Substring(1)
-    $text += '', "$label LABEL BYTE"
-    foreach ($row in Read-Sprite $file) {
-        $bytes = for ($x = 0; $x -lt $size; $x += 2) { '0{0:X}{1:X}h' -f $numbers[$row[$x]], $numbers[$row[$x + 1]] }
-        $text += "    DB $($bytes -join ',')"
+    $bytes = @(Pack-Sprite (Read-Sprite $file))
+    $text += '', "PUBLIC $label", "$label LABEL BYTE"
+    for ($at = 0; $at -lt $bytes.Count; $at += 16) {
+        $text += "    DB $($bytes[$at..[Math]::Min($at + 15, $bytes.Count - 1)] -join ',')"
     }
+    $drawings++
+    $total += $bytes.Count
 }
 Set-Content $Out $text -Encoding ascii
+Write-Host ('Packed  {0} drawings into {1:N0} bytes' -f $drawings, $total)

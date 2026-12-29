@@ -10,15 +10,15 @@ INCLUDE pet.inc
 
 EXTERN box:ACTOR                        ; in box.asm
 EXTERN bringBox:PROC
+EXTERN headDrop:DWORD                   ; in brain.asm
+EXTERN petState:DWORD
 EXTERN now:QWORD                        ; in clock.asm
 EXTERN floorY:DWORD                     ; in physics.asm
 EXTERN keepOnScreen:PROC
 EXTERN pet:ACTOR
 EXTERN screenInfo:MONITORINFO
 EXTERN spriteBin:BYTE                   ; in sprites.asm
-EXTERN spriteIdle:BYTE
 EXTERN spriteSnack:BYTE
-EXTERN spriteWalk:BYTE
 EXTERN createActor:PROC                 ; in window.asm
 EXTERN showActor:PROC
 
@@ -56,7 +56,6 @@ stepsLeft       DWORD ?                 ; until this round, or its result, ends
 hasSnack        DWORD ?                 ; 1 while the raccoon carries the snack
 sitLeft         DWORD ?                 ; steps until it leaves the box
 boredLeft       DWORD ?                 ; steps until it wants a box again
-walkTime        DWORD ?                 ; steps walked, for moving the feet
 shownSeconds    DWORD ?                 ; what the sign says now
 randomState     DWORD ?
 signText        BYTE 4 DUP (?)          ; like yayText, but for the countdown
@@ -192,55 +191,41 @@ nextRandom ENDP
 
 
 ; ----------------------------------------------------------------------------
-; walkPet - let the raccoon walk, if it feels like it
+; walkPet - let the raccoon walk, if that is what it is doing
 ;
 ; This only changes x. If that takes it past the edge of a window, updateActor
 ; notices that there is nothing under its feet.
 ;
-; Inputs:  ecx = steps to take
+; Inputs:  ecx = steps to take, petState
 ; Output:  pet
-; Changes: rax, rcx, rdx, r8, flags, sitLeft, boredLeft, walkTime
+; Changes: rax, rcx, rdx, r8, flags, sitLeft, boredLeft
 ; ----------------------------------------------------------------------------
 walkPet PROC FRAME
     sub     rsp, 28h
     .allocstack 28h
     .endprolog
 
-    lea     rax, spriteIdle
-    mov     pet.sprite, rax
     cmp     gameState, PLAYING
-    jne     done
-    cmp     pet.resting, 0
-    je      done                        ; no walking in mid-air
+    jne     done                        ; between rounds, it has all the time
 
     ; It is a box. It has to sit on it for a while. This is what makes the box
     ; an elevator: the player has two seconds before the raccoon walks off.
-    mov     rax, box.window
-    cmp     pet.standingOn, rax
-    je      onBox
+    cmp     petState, IS_SITTING
+    je      sitting
     mov     sitLeft, SIT_STEPS
     sub     boredLeft, ecx
-    jns     walk
+    jns     maybeWalk
     mov     boredLeft, 0
-    jmp     walk
-onBox:
-    cmp     sitLeft, 0
-    jle     leaveBox
+    jmp     maybeWalk
+sitting:
     sub     sitLeft, ecx
+    jg      done
+    mov     boredLeft, BORED_STEPS      ; brain.asm takes it from here
     jmp     done
-leaveBox:
-    mov     boredLeft, BORED_STEPS
 
-walk:
-    ; Show the other picture for 8 steps out of every 16. The number 8 has a
-    ; single bit set, and in a growing number that bit flips every 8 counts.
-    add     walkTime, ecx
-    test    walkTime, 8
-    jz      sameFeet
-    lea     rax, spriteWalk
-    mov     pet.sprite, rax
-sameFeet:
-
+maybeWalk:
+    cmp     petState, IS_WALKING
+    jne     done                        ; falling, or getting over it
     imul    eax, ecx, WALK_SPEED
 
     ; YOUR TURN
@@ -300,8 +285,10 @@ carrying:
     ; It balances the snack on its head. Both hands are busy scheming.
     mov     eax, pet.x
     mov     snack.x, eax
-    mov     eax, pet.y
-    sub     eax, (PET_SIZE - 8) SHL PIXEL_SHIFT
+    mov     eax, headDrop               ; some poses are lower than others
+    sub     eax, PET_SIZE - 8
+    shl     eax, PIXEL_SHIFT
+    add     eax, pet.y
     mov     snack.y, eax
     WINCALL isNear, ADDR pet, ADDR bin
     test    eax, eax

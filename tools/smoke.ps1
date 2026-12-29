@@ -15,6 +15,9 @@
                    Minimises every other window, so only on GitHub
     Box            arrives when no window is open, can be dragged, and leaves.
                    Minimises every other window too, so only on GitHub
+    Poses          watches it fall, land, blink, glance and sit, and compares
+                   every picture on the screen with the drawings. Minimises
+                   every other window too, so only on GitHub
     Win            plays a round of the game with the mouse, and must win.
                    Minimises every other window too, so only on GitHub
     Lose           plays a round by doing nothing, and must lose after exactly
@@ -22,14 +25,15 @@
     Tray           icon, menu, Quit, second copies and a taskbar crash.
                    Changes a taskbar setting and restarts the taskbar, so it
                    only ever runs on GitHub
-    Stays          leaves it alone for over a minute, 20 seconds of that with
+    Stays          leaves it alone for over two minutes, 20 seconds of that with
                    the menu open. The watchdog must not end a healthy raccoon.
+                   It must fall asleep after two minutes, and wake up to play.
                    Changes a taskbar setting too, so only on GitHub
     Frozen         freezes the main thread. The watchdog must end the program
 #>
 param(
     [Parameter(Mandatory)][string]$Exe,
-    [Parameter(Mandatory)][ValidateSet('Behaviour', 'Gravity', 'Windows', 'Box', 'Win', 'Lose', 'Tray', 'Stays', 'Frozen')][string]$Check,
+    [Parameter(Mandatory)][ValidateSet('Behaviour', 'Gravity', 'Windows', 'Box', 'Poses', 'Win', 'Lose', 'Tray', 'Stays', 'Frozen')][string]$Check,
     [string]$Screenshot,
     [switch]$OnThisPc
 )
@@ -44,7 +48,7 @@ if (-not $env:GITHUB_ACTIONS -and $Check -notin 'Behaviour', 'Frozen') {
 }
 
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
-Add-Type @'
+Add-Type -ReferencedAssemblies System.Drawing @'
 using System;
 using System.Runtime.InteropServices;
 public static class Native {
@@ -178,6 +182,71 @@ public static class Native {
         }
         return seen.ToArray();
     }
+
+    // A drawing, 32 by 32. Colours holds one number per pixel, 0 for see-through.
+    public class Drawing { public string Name; public int[] Colours; }
+
+    // What the pet looked like from some moment on. Name is "?" if it matched no
+    // drawing.
+    public class Sight { public double Time; public string Name; public bool Left; public int X, Feet; public System.Drawing.Bitmap Picture; }
+
+    // Which drawing is on the screen where the pet is?
+    public static Sight Look(IntPtr pet, Drawing[] drawings) {
+        const int around = 48;
+        const int size = 64 + 2 * around;
+        Rect before, after;
+        GetWindowRect(pet, out before);
+        var image = new System.Drawing.Bitmap(size, size);
+        using (var g = System.Drawing.Graphics.FromImage(image))
+            g.CopyFromScreen(before.Left - around, before.Top - around, 0, 0, image.Size);
+        // It may have moved while we looked, so it is somewhere between these two.
+        GetWindowRect(pet, out after);
+        var bits = image.LockBits(new System.Drawing.Rectangle(0, 0, size, size), System.Drawing.Imaging.ImageLockMode.ReadOnly, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+        var pixels = new int[size * size];
+        Marshal.Copy(bits.Scan0, pixels, 0, pixels.Length);
+        image.UnlockBits(bits);
+        int firstX = Math.Max(-around, Math.Min(0, after.Left - before.Left) - 4), lastX = Math.Min(around, Math.Max(0, after.Left - before.Left) + 4);
+        int firstY = Math.Max(-around, Math.Min(0, after.Top - before.Top) - 32), lastY = Math.Min(around, Math.Max(0, after.Top - before.Top) + 4);
+        foreach (var drawing in drawings)
+            for (int left = 0; left < 2; left++)
+                for (int y = firstY; y <= lastY; y++)
+                    for (int x = firstX; x <= lastX; x++)
+                        if (Matches(pixels, size, around + x, around + y, drawing.Colours, left == 1)) {
+                            var area = new System.Drawing.Rectangle(around + x, around + y, 64, 64);
+                            var sight = new Sight { Name = drawing.Name, Left = left == 1, X = before.Left + x, Feet = before.Top + y + 64, Picture = image.Clone(area, image.PixelFormat) };
+                            image.Dispose();
+                            return sight;
+                        }
+        return new Sight { Name = "?", X = after.Left, Feet = after.Bottom, Picture = image };
+    }
+
+    static bool Matches(int[] pixels, int size, int left, int top, int[] colours, bool mirrored) {
+        for (int row = 31; row >= 0; row--)
+            for (int column = 0; column < 32; column++) {
+                int colour = colours[row * 32 + column];
+                if (colour == 0) continue;
+                int at = (top + 2 * row) * size + left + 2 * (mirrored ? 31 - column : column);
+                if (pixels[at] != colour || pixels[at + 1] != colour || pixels[at + size] != colour || pixels[at + size + 1] != colour) return false;
+            }
+        return true;
+    }
+
+    // Keeps looking, and writes down every change of picture.
+    public static Sight[] Film(IntPtr pet, Drawing[] drawings, int ms) {
+        var seen = new System.Collections.Generic.List<Sight>();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (clock.ElapsedMilliseconds < ms) {
+            Message ignored;
+            PeekMessage(out ignored, IntPtr.Zero, 0, 0, 0);
+            var sight = Look(pet, drawings);
+            sight.Time = clock.Elapsed.TotalSeconds;
+            var last = seen.Count > 0 ? seen[seen.Count - 1] : null;
+            if (last == null || last.Name != sight.Name || last.Left != sight.Left) seen.Add(sight);
+            else sight.Picture.Dispose();
+            System.Threading.Thread.Sleep(1);
+        }
+        return seen.ToArray();
+    }
 }
 '@
 
@@ -290,6 +359,34 @@ function Get-ExpectedLook($Name) {
     }
 }
 
+# Every drawing of the raccoon, for Look and Film above.
+function Get-Drawings {
+    $folder = Join-Path (Split-Path $PSScriptRoot) 'sprites'
+    foreach ($file in Get-ChildItem $folder -Filter *.txt | Where-Object { $_.BaseName -notin 'palette', 'box', 'snack', 'bin' }) {
+        $drawing = New-Object Native+Drawing
+        $drawing.Name = $file.BaseName
+        # The whites of the eyes are white too, so ask the letters what is see-through.
+        $letters = (Get-Content $file.FullName | Where-Object { $_ -notlike '#*' }) -join ''
+        $at = 0
+        $drawing.Colours = foreach ($row in Get-ExpectedLook $file.BaseName) {
+            foreach ($colour in $row) { if ($letters[$at++] -eq '.') { 0 } else { [Convert]::ToInt32($colour, 16) } }
+        }
+        Assert ($drawing.Colours.Count -eq 1024) "Test setup failed: $($file.Name) has $($drawing.Colours.Count) pixels."
+        $drawing
+    }
+}
+
+# Puts pictures from Film next to each other, enlarged, in one file.
+function Save-Strip($Sights, $Path) {
+    $zoom = 3
+    $strip = New-Object System.Drawing.Bitmap ([Math]::Max(1, $Sights.Count) * 64 * $zoom), (64 * $zoom)
+    $graphics = [System.Drawing.Graphics]::FromImage($strip)
+    $graphics.InterpolationMode = 'NearestNeighbor'
+    $graphics.PixelOffsetMode = 'Half'
+    for ($i = 0; $i -lt $Sights.Count; $i++) { $graphics.DrawImage($Sights[$i].Picture, $i * 64 * $zoom, 0, 64 * $zoom, 64 * $zoom) }
+    $strip.Save($Path)
+}
+
 function Test-Behaviour($Path) {
     # A window for the pet to sit in front of. It goes from the top of the
     # screen to below the taskbar, so there is no edge to land on.
@@ -309,7 +406,7 @@ function Test-Behaviour($Path) {
         $process = Start-Pet $Path
         Assert ($process.MainWindowTitle -eq 'Raxcoon') "Unexpected window title: '$($process.MainWindowTitle)'"
         Wait-Until { (Get-PetRect).Bottom -eq (Get-Floor) } 5 'It did not land on the taskbar.'
-        Wait-Briefly 300
+        Wait-Briefly 500            # it takes a moment to get over the landing
         Assert ([Native]::GetForegroundWindow() -eq $form.Handle) 'It took focus when it appeared or fell.'
 
         $awareness = -1
@@ -654,26 +751,62 @@ function Read-Sign {
     $word
 }
 
-# Does the raccoon on the screen match one of its two drawings, facing this way?
-# It walks while we look, so try a few places around where it was.
-function Test-Look($Left) {
-    $rect = Get-PetRect
-    $image = Save-Desktop
-    foreach ($name in 'idle', 'walk') {
-        $drawing = @(Get-ExpectedLook $name)
-        $points = foreach ($y in 2..31) { foreach ($x in 0..31) { if (($x + $y) % 5 -eq 0 -and $drawing[$y][$x] -ne 'ffffffff') { , @($x, $y) } } }
-        foreach ($shift in -4..24) {
-            $wrong = $false
-            foreach ($point in $points) {
-                $column = if ($Left) { 31 - $point[0] } else { $point[0] }
-                $x = $rect.Left + 2 * $column + $(if ($Left) { -$shift } else { $shift })
-                if ($x -lt 0 -or $x -ge $image.Width) { $wrong = $true; break }
-                if ($image.GetPixel($x, $rect.Top + 2 * $point[1]).Name -ne $drawing[$point[1]][$point[0]]) { $wrong = $true; break }
-            }
-            if (-not $wrong) { return $true }
+function Test-Poses($Path) {
+    Clear-Desktop
+    $floor = Get-Floor
+    $drawings = @(Get-Drawings)
+    $process = Start-Process $Path -PassThru
+    $null = $process.Handle
+    $film = @()
+    try {
+        $clock = [Diagnostics.Stopwatch]::StartNew()
+        while ((Get-Pet) -eq [IntPtr]::Zero) { Assert ($clock.ElapsedMilliseconds -lt 15000) 'No window appeared within 15 seconds.' }
+        $film = @([Native]::Film((Get-Pet), $drawings, 11000))
+        Write-Host "Saw     $(($film | ForEach-Object { '{0:N2} {1}' -f $_.Time, $_.Name }) -join ', ')"
+
+        $landing = 0
+        while ($landing -lt $film.Count -and $film[$landing].Name -ne 'land') { $landing++ }
+        Assert ($landing -lt $film.Count - 1) 'It never showed its landing face.'
+        $falling = @($film[0..($landing - 1)] | Where-Object { $_.Name -ne '?' })
+        Assert ('fall1' -in $falling.Name -and 'fall2' -in $falling.Name) 'It does not wave its arms on the way down.'
+        Assert (@($falling | Where-Object { $_.Name -notlike 'fall?' -or $_.Feet -gt $floor }).Count -eq 0) 'It looked wrong during the fall.'
+        $squashed = [Math]::Round($film[$landing + 1].Time - $film[$landing].Time, 2)
+        Assert ($squashed -ge 0.1 -and $squashed -le 0.35) "It lay flat for $squashed seconds, expected 0.2."
+        Write-Host "Falls   with its arms out, and lies flat for $squashed seconds after landing"
+
+        # A single unknown picture is one we caught in the middle of a change.
+        $resting = @($film[$landing..($film.Count - 1)])
+        for ($i = 0; $i -lt $resting.Count - 1; $i++) {
+            Assert ($resting[$i].Name -ne '?' -or $resting[$i + 1].Time - $resting[$i].Time -lt 0.1) 'It matched none of the drawings for a while.'
         }
+        Assert ($resting[-1].Name -ne '?') 'It matches none of the drawings.'
+        $known = @($resting | Where-Object { $_.Name -ne '?' })
+        Assert (@($known | Where-Object { $_.Feet -ne $floor -or $_.Left }).Count -eq 0) 'Its feet left the floor, or it turned around.'
+        foreach ($name in 'idle', 'blink', 'glance') { Assert ($name -in $known.Name) "It never did this: $name." }
+        Assert (@($known | Where-Object { $_.Name -notin 'land', 'idle', 'blink', 'glance' }).Count -eq 0) 'It did something else while standing around.'
+        Write-Host 'Idles   blinking and glancing, with its feet on the floor in every picture'
+
+        # Push the box into it with the mouse. It must sit down on it.
+        $box = Get-BoxRect
+        $startX = $box.Left + 32; $startY = $box.Bottom - 15
+        $null = [Native]::SetCursorPos($startX, $startY)
+        Wait-Briefly 100
+        [Native]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
+        Move-Mouse $startX $startY ((Get-PetRect).Left + 32) $startY 20
+        [Native]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+        Wait-Briefly 500
+        $sitting = @([Native]::Film((Get-Pet), $drawings, 500))
+        $film += $sitting
+        Assert ($sitting.Count -eq 1 -and $sitting[0].Name -eq 'sit') "On a box it looks like this: $($sitting.Name -join ', ')."
+        Assert ($sitting[0].Feet -eq (Get-BoxRect).Top + 24) 'It does not touch the box it sits on.'
+        Write-Host 'Sits    down on a box, exactly on its top'
+        Write-Host "Passed  $Path"
     }
-    $false
+    finally {
+        [Native]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+        if ($Screenshot) { Save-Strip @($film | Group-Object Name | ForEach-Object { $_.Group[-1] }) $Screenshot }
+        if (-not $process.HasExited) { $process.Kill() }
+    }
 }
 
 function Start-Round($Path) {
@@ -762,21 +895,23 @@ function Test-Lose($Path) {
         # Watch it walk in both directions. Hops and rests do not count.
         $speeds = @()
         $looks = @{}
-        while ($clock.Elapsed.TotalSeconds -lt 25 -or $looks.Count -lt 2 -and $clock.Elapsed.TotalSeconds -lt 50) {
+        $drawings = @(Get-Drawings)
+        while ($clock.Elapsed.TotalSeconds -lt 25 -or $looks.Count -lt 6 -and $clock.Elapsed.TotalSeconds -lt 50) {
             $from = Get-PetRect; $start = $clock.Elapsed.TotalSeconds
-            Wait-Briefly 400
+            $film = [Native]::Film((Get-Pet), $drawings, 400)
             $to = Get-PetRect; $time = $clock.Elapsed.TotalSeconds - $start
             $speed = ($to.Left - $from.Left) / $time
             if ($from.Top -eq $to.Top -and [Math]::Abs($speed) -gt 100 -and [Math]::Abs($speed) -lt 140) {
                 $speeds += [Math]::Abs($speed)
                 $way = if ($speed -lt 0) { 'left' } else { 'right' }
-                if (-not $looks[$way] -and (Test-Look ($way -eq 'left'))) { $looks[$way] = $true }
+                foreach ($sight in $film | Where-Object { $_.Name -in 'walk1', 'idle', 'walk2' -and $_.Left -eq ($speed -lt 0) }) { $looks["$($sight.Name) $way"] = $true }
             }
         }
-        Assert ($looks['right'] -and $looks['left']) "Its picture was right only when facing: $($looks.Keys -join ', ')."
-        $speed = [Math]::Round(($speeds | Measure-Object -Average).Average)
+        Assert ($looks.Count -eq 6) "Walking needs three pictures in both directions, but we saw only these: $($looks.Keys -join ', ')."
+        # The middle one, because a landing or a turn slows some of them down.
+        $speed = [Math]::Round(($speeds | Sort-Object)[[Math]::Floor($speeds.Count / 2)])
         Assert ([Math]::Abs($speed - 120) -le 6) "It walks $speed pixels per second, expected 120."
-        Write-Host "Walks   $speed pixels per second, turns at the sides, and faces where it goes"
+        Write-Host "Walks   $speed pixels per second, turns at the sides, faces where it goes, and moves its feet"
         if ($Screenshot) { $null = Save-Desktop $Screenshot }
 
         # Opening the menu must pause the round.
@@ -900,8 +1035,13 @@ function Test-Tray($Path) {
 }
 
 function Test-Stays($Path) {
+    Clear-Desktop
+    $drawings = @(Get-Drawings)
     $process = Start-Pet $Path
+    $film = @()
     try {
+        Wait-Until { (Get-PetRect).Bottom -eq (Get-Floor) } 5 'It did not land on the taskbar.'
+        $landed = [Diagnostics.Stopwatch]::StartNew()
         $window = [Native]::FindWindow('RaxcoonTray', [NullString]::Value)
         Show-Icon
         Open-Menu $window
@@ -911,16 +1051,35 @@ function Test-Stays($Path) {
         [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
         Wait-Until { -not (Test-MenuOpen) } 3 'Escape did not close the menu.'
 
-        while (((Get-Date) - $process.StartTime).TotalSeconds -lt 70) {
-            Assert (-not $process.HasExited) "It ended by itself with code $($process.ExitCode)."
+        # Two minutes in which nothing happens to it, menu included.
+        do {
             Wait-Briefly 500
-        }
+            Assert (-not $process.HasExited) "It ended by itself with code $($process.ExitCode)."
+            Assert ($landed.Elapsed.TotalSeconds -lt 130) 'It is still awake after two quiet minutes.'
+        } until ([Native]::Look((Get-Pet), $drawings).Name -like 'sleep?')
+        $seconds = [Math]::Round($landed.Elapsed.TotalSeconds)
+        Assert ($seconds -ge 118 -and $seconds -le 124) "It fell asleep after $seconds seconds, expected 120."
         $process.Refresh()
         Assert $process.Responding 'It stopped responding.'
-        $busy = [Math]::Round([Native]::Busy($process.Handle), 1)
-        Write-Host "Passed  still here after 70 seconds, having used $busy ms of processor time: $Path"
+        Write-Host "Stays   and falls asleep after $seconds quiet seconds"
+
+        $before = [Native]::Busy($process.Handle)
+        Wait-Briefly 5000
+        $percent = [Math]::Round(([Native]::Busy($process.Handle) - $before) / 50, 3)
+        $film = @([Native]::Film((Get-Pet), $drawings, 3000))
+        Assert ('sleep1' -in $film.Name -and 'sleep2' -in $film.Name) "It does not breathe. We saw: $($film.Name -join ', ')."
+        Assert (@($film | Where-Object { $_.Name -like 'sleep?' -and $_.Feet -ne (Get-Floor) }).Count -eq 0) 'It sleeps in mid-air.'
+        Write-Host "Sleeps  breathing in and out, using $percent percent of one processor core"
+        Assert ($percent -le 0.5) 'Too busy for a sleeping raccoon.'
+
+        Open-Menu $window
+        [System.Windows.Forms.SendKeys]::SendWait('{DOWN}{ENTER}')
+        Wait-Until { [Native]::Look((Get-Pet), $drawings).Name -like 'walk?' } 5 'Choosing Play did not wake it up.'
+        Write-Host 'Wakes   when it is time to play'
+        Write-Host "Passed  $Path"
     }
     finally {
+        if ($Screenshot -and $film) { Save-Strip @($film | Group-Object Name | ForEach-Object { $_.Group[-1] }) $Screenshot }
         if (-not $process.HasExited) { $process.Kill() }
     }
 }
@@ -954,6 +1113,7 @@ switch ($Check) {
     'Gravity' { Test-Gravity $Exe }
     'Windows' { Test-Windows $Exe }
     'Box' { Test-Box $Exe }
+    'Poses' { Test-Poses $Exe }
     'Win' { Test-Win $Exe }
     'Lose' { Test-Lose $Exe }
     'Tray' { Test-Tray $Exe }

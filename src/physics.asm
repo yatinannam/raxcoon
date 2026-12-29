@@ -9,6 +9,9 @@ EXTERN box:ACTOR                        ; in box.asm
 EXTERN boxHeld:DWORD
 EXTERN carryBox:PROC
 EXTERN tidyBox:PROC
+EXTERN filmLeft:DWORD                   ; in brain.asm
+EXTERN startFilm:PROC
+EXTERN think:PROC
 EXTERN now:QWORD                        ; in clock.asm
 EXTERN stepsDue:PROC
 EXTERN ticksPerStep:QWORD
@@ -351,6 +354,8 @@ startPhysics PROC FRAME
     shl     eax, PIXEL_SHIFT
     mov     pet.y, eax
     mov     pet.here, 1
+    mov     ecx, IS_FALLING
+    call    startFilm
     mov     eax, 1
 done:
     add     rsp, 28h
@@ -392,7 +397,7 @@ floorChanged ENDP
 
 
 ; ----------------------------------------------------------------------------
-; updateActor - ride along or fall, then move its window
+; updateActor - ride along, or fall
 ;
 ; Inputs:  rcx = address of an ACTOR
 ;          edx = how many steps to take
@@ -418,7 +423,7 @@ updateActor PROC FRAME
     je      falling
     mov     rcx, [rbx].ACTOR.standingOn
     test    rcx, rcx
-    jz      show                        ; the floor goes nowhere
+    jz      done                        ; the floor goes nowhere
 
     ; Where is that window now? A fresh list knows. If the list is old, ask
     ; about this one window only. The box has moved since the list was made, so
@@ -433,7 +438,7 @@ updateActor PROC FRAME
 
     ; Has another window slid over the edge we stand on?
     cmp     [rbx].ACTOR.standingOn, 0
-    je      show
+    je      done
     mov     ecx, [rbx].ACTOR.x
     add     ecx, PET_SIZE / 2
     mov     edx, [rbx].ACTOR.underTop
@@ -441,9 +446,9 @@ updateActor PROC FRAME
     mov     r9, [rbx].ACTOR.window
     call    isCovered
     test    eax, eax
-    jz      show
+    jz      done
     WINCALL followSurface, rbx, 0       ; as good as gone
-    jmp     show
+    jmp     done
 
     ; If it lost its footing, it starts falling on the next step and not on this
     ; one. By then there is a fresh list. In an old list the window may still
@@ -451,18 +456,17 @@ updateActor PROC FRAME
 ask:
     WINCALL lookAt, rcx, ADDR under
     WINCALL followSurface, rbx, rax
-    jmp     show
+    jmp     done
 
 falling:
     test    esi, esi
-    jz      show
+    jz      done
     WINCALL physicsStep, rbx
     dec     esi
     cmp     [rbx].ACTOR.resting, 0
     je      falling
 
-show:
-    WINCALL showActor, rbx
+done:
     add     rsp, 20h
     pop     rdi
     pop     rsi
@@ -477,7 +481,8 @@ updateActor ENDP
 ; The less there is to do, the less we do. While something falls, look for
 ; windows on every step. While something stands on a window, check that one
 ; window on every step and look for others 10 times per second. While all is
-; still on the floor, wake up once a second. During a round, never sleep in.
+; still on the floor, wake up once a second, or when it is time to blink. During
+; a round, never sleep in.
 ;
 ; Inputs:  none
 ; Output:  none
@@ -488,12 +493,15 @@ updateWorld PROC FRAME
     .pushreg rbx
     push    rsi
     .pushreg rsi
-    sub     rsp, 28h
-    .allocstack 28h
+    push    rdi
+    .pushreg rdi
+    sub     rsp, 20h
+    .allocstack 20h
     .endprolog
 
     call    stepsDue
     mov     ebx, eax                    ; ebx = steps to take
+    mov     edi, edx                    ; edi = steps that really passed
     test    ebx, ebx
     jz      sleepAgain
 
@@ -527,17 +535,20 @@ looked:
     je      boxIsFree
     mov     ecx, ebx
     call    carryBox
-    WINCALL showActor, ADDR box
-    jmp     boxDone
+    jmp     showBox
 boxIsFree:
     cmp     box.here, 0
     je      boxDone
     WINCALL updateActor, ADDR box, rbx, rsi
+showBox:
+    WINCALL showActor, ADDR box
 boxDone:
     mov     ecx, ebx
     call    walkPet
     WINCALL updateActor, ADDR pet, rbx, rsi
     call    hopOnBox
+    mov     ecx, edi
+    call    think
     mov     ecx, ebx
     call    updateGame
     WINCALL showActor, ADDR pet
@@ -555,9 +566,12 @@ sleepAgain:
     or      rax, box.standingOn
     jnz     setTimer
     mov     ecx, WAKE_ON_FLOOR
+    cmp     filmLeft, ecx
+    cmovl   ecx, filmLeft               ; the next picture comes first
 setTimer:
     call    wakeAfter
-    add     rsp, 28h
+    add     rsp, 20h
+    pop     rdi
     pop     rsi
     pop     rbx
     ret

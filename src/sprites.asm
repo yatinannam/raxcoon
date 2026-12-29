@@ -7,13 +7,13 @@ INCLUDE pet.inc
 
 .const
 
-PUBLIC palette, spriteBin, spriteBox, spriteIdle, spriteSnack, spriteWalk
+PUBLIC palette
 
 TEXT_COLOUR     EQU 7                   ; W in palette.txt
 TEXT_TOP        EQU 2                   ; pixels from the top of the picture
 
 ; build.ps1 makes this file from the drawings in the sprites folder. It holds
-; the colours, and one block of 512 bytes for each drawing.
+; the colours, and each drawing in a packed form.
 INCLUDE sprites.inc
 
 ; Letters of 3 by 5 dots, row by row from the top. A 7 is 111 001 001 010 010:
@@ -38,8 +38,13 @@ font            DW 111101101101111b     ; 0
 ; ----------------------------------------------------------------------------
 ; drawSprite - unpack a sprite into a picture, at twice its size
 ;
-; A sprite stores colour numbers from 0 to 15, not colours. Those fit in half a
-; byte, so each byte holds two pixels. The left one is in the upper half.
+; Neighbouring pixels are often the same. So a sprite does not list its pixels.
+; It says "this colour, so many times", again and again, from the top left to
+; the bottom right. Each byte holds one of those: the number of the colour in
+; its upper half, and in its lower half how many more pixels to paint after the
+; first. That is called run-length encoding.
+;
+; It stops after a full picture, whatever the sprite says.
 ;
 ; Inputs:  rcx = address of the picture's first pixel, PET_SIZE by PET_SIZE
 ;          rdx = address of the sprite
@@ -52,28 +57,27 @@ drawSprite PROC FRAME
     .pushreg rbx
     .endprolog
 
-    ; To mirror a row, read column 31 - n in place of n. For numbers from 0 to
-    ; 31 that is the same as flipping all five bits, and xor with 31 does so.
-    ; xor with 0 changes nothing, so the loop can always do it.
+    ; To mirror a row, put column n in place 31 - n. For numbers from 0 to 31
+    ; that is the same as flipping all five bits, and xor with 31 does so. xor
+    ; with 0 changes nothing, so the loop can always do it.
     imul    ebx, r8d, SPRITE_SIZE - 1   ; ebx = 31 or 0
     lea     r8, palette
     mov     r9d, SPRITE_SIZE            ; r9d = rows left
+    xor     r11d, r11d                  ; r11d = how often to repeat the colour
 
 nextRow:
-    xor     r10d, r10d                  ; r10d = column, counting from the left
+    xor     r10d, r10d                  ; r10d = column in the sprite
 
 nextPixel:
-    mov     r11d, r10d
-    xor     r11d, ebx                   ; r11d = column in the sprite
-    mov     eax, r11d
-    shr     eax, 1                      ; two pixels per byte
-    movzx   eax, byte ptr [rdx + rax]
-    test    r11d, 1                     ; an odd column is the right one of a pair
-    jnz     rightOne
-    shr     eax, 4                      ; bring the upper half down
-rightOne:
-    and     eax, 0Fh                    ; keep one half only
-    mov     eax, [r8 + rax * 4]         ; look up the colour, 4 bytes each
+    dec     r11d
+    jns     sameColour                  ; not below 0 yet, so eax is still right
+
+    movzx   eax, byte ptr [rdx]
+    inc     rdx
+    mov     r11d, eax
+    and     r11d, 0Fh                   ; the lower half: how many more
+    shr     eax, 4                      ; the upper half: which colour
+    mov     eax, [r8 + rax * 4]         ; look it up, 4 bytes each
 
     ; YOUR TURN
     ; Make a ghost raccoon, half see-through.
@@ -88,19 +92,20 @@ rightOne:
     ;      fell from each byte into the next.
     ; This is called premultiplied alpha. Forgetting it is the classic bug.
 
+sameColour:
     ; Every pixel becomes a block of two by two.
-    mov     [rcx], eax
-    mov     [rcx + 4], eax
-    mov     [rcx + PET_SIZE * 4], eax       ; one row further down
-    mov     [rcx + PET_SIZE * 4 + 4], eax
-    add     rcx, 8
+    xor     r10d, ebx                   ; r10d = column on the screen
+    mov     [rcx + r10 * 8], eax
+    mov     [rcx + r10 * 8 + 4], eax
+    mov     [rcx + r10 * 8 + PET_SIZE * 4], eax     ; one row further down
+    mov     [rcx + r10 * 8 + PET_SIZE * 4 + 4], eax
+    xor     r10d, ebx                   ; the same xor again undoes it
 
     inc     r10d
     cmp     r10d, SPRITE_SIZE
     jl      nextPixel
 
-    add     rcx, PET_SIZE * 4           ; the row below is already filled in
-    add     rdx, SPRITE_SIZE / 2
+    add     rcx, PET_SIZE * 8           ; two rows down
     dec     r9d
     jnz     nextRow
     pop     rbx

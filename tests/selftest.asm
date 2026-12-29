@@ -11,6 +11,12 @@ INCLUDE pet.inc
 
 EXTERN box:ACTOR                        ; in box.asm
 EXTERN moveToward:PROC
+EXTERN headDrop:DWORD                   ; in brain.asm
+EXTERN nowShowing:QWORD
+EXTERN petState:DWORD
+EXTERN quietTime:DWORD
+EXTERN startFilm:PROC
+EXTERN think:PROC
 EXTERN awwText:BYTE                     ; in game.asm
 EXTERN bin:ACTOR
 EXTERN boredLeft:DWORD
@@ -31,10 +37,12 @@ EXTERN physicsStep:PROC
 EXTERN screenInfo:MONITORINFO
 EXTERN drawSprite:PROC                  ; in sprites.asm
 EXTERN palette:DWORD
+EXTERN spriteBlink:BYTE
 EXTERN createCanvas:PROC                ; in window.asm
 EXTERN noteWindow:PROC                  ; in world.asm
 EXTERN surfaceCount:DWORD
 EXTERN surfaces:SURFACE
+EXTERN __ImageBase:BYTE                 ; from the linker, see brain.asm
 
 PIXEL           EQU 65536               ; one pixel, in fixed point
 FULL_LIST       EQU 64                  ; MAX_SURFACES in world.asm
@@ -76,11 +84,17 @@ EXPECT MACRO number, value, wanted
   ok:
 ENDM
 
+; Let this many steps pass, for the brain only.
+THINK_FOR MACRO count
+    mov     ecx, count
+    call    think
+ENDM
+
 .const
 
-; A sprite with colour 1 in its first pixel, colour 2 in its last, and nothing
-; in between.
-testSprite      DB 10h, SPRITE_SIZE * SPRITE_SIZE / 2 - 2 DUP (0), 02h
+; A sprite with colour 1 in its first pixel, colour 2 in its last, and 1022
+; empty ones in between: 63 times 16, and 14 more.
+testSprite      DB 10h, 63 DUP (0Fh), 0Dh, 20h
 
 .data?
 
@@ -311,23 +325,27 @@ start PROC FRAME
     ; 47: without a round, it stays where it is.
     PLACE   500, 0, 500
     mov     pet.resting, 1
+    mov     ecx, IS_IDLE
+    call    startFilm
     mov     ecx, 1
-    call    walkPet
+    call    live
     EXPECT  47, pet.x, 100
 
     ; 48 and 49: in a round it walks, and turns around at the side.
     mov     randomState, 12345
     call    startRound
+    mov     ecx, 1
+    call    live                        ; it notices that the round has started
     mov     ecx, 3
-    call    walkPet
+    call    live
     EXPECT  48, pet.x, 106
     mov     pet.x, 1000 - PET_SIZE - 1
     mov     ecx, 1
-    call    walkPet
+    call    live
     EXPECT  49, pet.x, 1000 - PET_SIZE
     EXPECT  50, pet.facingLeft, 1
     mov     ecx, 1
-    call    walkPet
+    call    live
     EXPECT  51, pet.x, 1000 - PET_SIZE - 2
 
     ; 52: it walks off the edge of a window.
@@ -335,7 +353,7 @@ start PROC FRAME
     call    standOnNotepad
     mov     pet.x, 400 - PET_SIZE / 2 - 1
     mov     ecx, 1
-    call    walkPet
+    call    live
     call    follow
     EXPECT  52, pet.resting, 0
 
@@ -345,11 +363,17 @@ start PROC FRAME
     PLACE   500, 0, 500
     mov     pet.resting, 1
     mov     pet.standingOn, OUR_BOX
-    mov     ecx, 120
-    call    walkPet
-    EXPECT  53, pet.x, 100
+    mov     ecx, IS_IDLE
+    call    startFilm
     mov     ecx, 1
-    call    walkPet
+    call    live                        ; it notices the box
+    mov     ecx, 119
+    call    live
+    EXPECT  53, petState, IS_SITTING
+    mov     ecx, 1
+    call    live
+    mov     ecx, 1
+    call    live
     EXPECT  54, pet.x, 102
     mov     box.x, 90
     mov     pet.standingOn, 0
@@ -426,7 +450,86 @@ anotherRound:
     dec     ebx
     jnz     anotherRound
 
+    ; ---- The brain ----
+
+    ; 70 to 73: it falls, lands, needs a fifth of a second to get over it, and
+    ; then stands there as if nothing happened.
+    mov     gameState, NO_ROUND
+    mov     boredLeft, 0
+    PLACE   500, 0, 500
+    THINK_FOR 1
+    EXPECT  70, petState, IS_FALLING
+    mov     pet.resting, 1
+    mov     pet.shownX, 100
+    mov     pet.shownY, 500
+    THINK_FOR 1
+    EXPECT  71, petState, IS_LANDING
+    THINK_FOR 11
+    EXPECT  72, petState, IS_LANDING
+    THINK_FOR 1
+    EXPECT  73, petState, IS_IDLE
+
+    ; 74: after three seconds, it blinks.
+    THINK_FOR 179
+    lea     rax, spriteBlink
+    cmp     pet.sprite, rax
+    je      blinkedTooEarly
+    THINK_FOR 1
+    lea     rax, spriteBlink
+    EXPECT  74, pet.sprite, rax
+
+    ; 75 to 77: it falls asleep after two quiet minutes and not before, and
+    ; wakes up when something moves it.
+    mov     quietTime, 0
+    THINK_FOR 7199
+    THINK_FOR 1
+    EXPECT  75, petState, IS_IDLE
+    THINK_FOR 1
+    EXPECT  76, petState, IS_SLEEPING
+    THINK_FOR 36000
+    mov     pet.x, 101
+    THINK_FOR 1
+    EXPECT  77, petState, IS_IDLE
+
+    ; 78 and 79: on a box it sits, and then its head is lower.
+    mov     pet.standingOn, OUR_BOX
+    THINK_FOR 1
+    EXPECT  78, petState, IS_SITTING
+    EXPECT  79, headDrop, 6
+
+    ; 80: when it is bored of the box, it walks.
+    mov     gameState, PLAYING
+    mov     boredLeft, 1
+    THINK_FOR 1
+    EXPECT  80, petState, IS_WALKING
+
+    ; 81 and 82: go through every film. In every picture the feet touch the
+    ; ground, facing either way.
+    mov     ebx, IS_SLEEPING            ; count down through the states
+nextFilm:
+    mov     ecx, ebx
+    call    startFilm
+nextPicture:
+    mov     rax, nowShowing
+    mov     esi, [rax].SHOT.drawing
+    lea     rdx, __ImageBase
+    add     rsi, rdx                    ; rsi = the drawing
+    WINCALL drawSprite, ADDR picture, rsi, 0
+    call    touchesGround
+    EXPECT  81, eax, 1
+    WINCALL drawSprite, ADDR picture, rsi, 1
+    call    touchesGround
+    EXPECT  82, eax, 1
+    add     nowShowing, SIZEOF SHOT
+    mov     rax, nowShowing
+    cmp     [rax].SHOT.steps, 0
+    jne     nextPicture
+    dec     ebx
+    jns     nextFilm
+
     WINCALL ExitProcess, 0
+blinkedTooEarly:
+    WINCALL ExitProcess, 74
 badX:
     WINCALL ExitProcess, 67
 badY:
@@ -435,6 +538,51 @@ badBin:
     WINCALL ExitProcess, 69
     int     3
 start ENDP
+
+; ----------------------------------------------------------------------------
+; live - walk and think, the way updateWorld does it
+;
+; Inputs:  ecx = steps
+; Output:  pet, petState
+; Changes: rax, rcx, rdx, r8 to r10, flags, and what the brain remembers
+; ----------------------------------------------------------------------------
+live PROC FRAME
+    push    rbx
+    .pushreg rbx
+    sub     rsp, 20h
+    .allocstack 20h
+    .endprolog
+    mov     ebx, ecx
+    call    walkPet
+    mov     ecx, ebx
+    call    think
+    add     rsp, 20h
+    pop     rbx
+    ret
+live ENDP
+
+; ----------------------------------------------------------------------------
+; touchesGround - is there anything in the lowest row of the picture?
+;
+; Inputs:  picture
+; Output:  eax = 1 if there is, otherwise 0
+; Changes: rcx, rdx, flags
+; ----------------------------------------------------------------------------
+touchesGround PROC
+    lea     rdx, picture + (PET_SIZE - 1) * PET_SIZE * 4
+    mov     ecx, PET_SIZE
+    xor     eax, eax
+nextOne:
+    or      eax, [rdx]                  ; see-through pixels are 0
+    add     rdx, 4
+    dec     ecx
+    jnz     nextOne
+    test    eax, eax
+    jz      nothing
+    mov     eax, 1
+nothing:
+    ret
+touchesGround ENDP
 
 ; ----------------------------------------------------------------------------
 ; petStep - let the pet fall for one step

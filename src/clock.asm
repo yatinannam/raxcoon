@@ -9,6 +9,7 @@ INCLUDE win64.inc
 
 STEPS_PER_SECOND EQU 60
 MAX_CATCH_UP     EQU 6                  ; a tenth of a second
+LONGEST_REST     EQU 10 * 60 * 60       ; ten minutes. Longer makes no difference
 
 .data?
 
@@ -80,9 +81,14 @@ resetClock ENDP
 ; ----------------------------------------------------------------------------
 ; stepsDue - how many steps should have happened since the last time we asked?
 ;
+; There are two answers. The world must not jump, so it gets a few steps at the
+; most. But when nothing moves we sleep for up to a second, and the raccoon has
+; to know how long that was, or it would hardly ever blink.
+;
 ; Inputs:  none
-; Output:  eax = number of steps, often 0 or 1
-; Changes: rcx, rdx, r8 to r11, xmm0 to xmm5, flags, now, lastStep
+; Output:  eax = steps for the world to take, often 0 or 1
+;          edx = steps that really passed
+; Changes: rcx, r8 to r11, xmm0 to xmm5, flags, now, lastStep
 ; ----------------------------------------------------------------------------
 stepsDue PROC FRAME
     sub     rsp, 28h
@@ -103,14 +109,18 @@ stepsDue PROC FRAME
     mov     rcx, rax
     imul    rcx, ticksPerStep
     add     lastStep, rcx
+    mov     edx, eax
     add     rsp, 28h
     ret
 
 tooLate:
-    ; The computer was asleep, or a menu was open. Carry on from here, instead
-    ; of rushing through everything that was missed.
+    ; We were asleep, or a menu was open. Carry on from here, instead of
+    ; rushing through everything that was missed.
     mov     rcx, now
     mov     lastStep, rcx
+    mov     edx, LONGEST_REST
+    cmp     rax, rdx
+    cmovb   edx, eax
     mov     eax, 1
     add     rsp, 28h
     ret
