@@ -1,111 +1,70 @@
 # Raxcoon
 
-![A pixel art raccoon, looking sideways with its paws together](docs/raccoon.png)
+![A night-time desktop. A raccoon walks off a window, rides a cardboard box up to a doughnut, and carries the doughnut to a bin](docs/trash-night.gif)
 
 > "Nice title bar. Would be a shame if someone sat on it."
 
-A tiny desktop game where your open windows are the level, and a raccoon would like your snacks.
+**A raccoon moves onto your desktop. Your open windows are the level. It wants the doughnut.**
 
-It is written entirely in x64 assembly. The name is `RAX`, a register inside your processor, plus raccoon. The raccoon thinks it was named first.
+Written entirely in x64 assembly: 17,408 bytes, of which 3,377 are pictures of a raccoon.
 
-## The game: Trash Night
+## Trash Night
 
-*This is the plan. See [what works today](#what-works-today) before you get your hopes up.*
+60 seconds until sunrise. One doughnut up high, one bin on the taskbar, and one raccoon that takes no instructions. You cannot steer it. You can only move the world around it.
 
-You have 60 seconds until the sun comes up. Snacks are scattered across your desktop. The raccoon wants all of them, and has no sense of danger whatsoever.
+| ![A raccoon crossing from one window to another over a third](docs/move-bridge.png) | ![A raccoon falling toward a window](docs/move-catch.png) | ![A raccoon on a cardboard box, being lifted to a doughnut](docs/move-lift.png) |
+|:---:|:---:|:---:|
+| **Build a bridge** | **Catch a fall** | **Be an elevator** |
 
-You cannot steer it. Nobody can steer a raccoon. What you can do is move the world around it:
+Get the doughnut to the bin and the sign says YAY. Otherwise it says AWW, and the raccoon looks for someone to blame.
 
-- Drag a window under its feet to **make a bridge**
-- Slide one below it to **catch a fall**
-- Lift the one it is standing on, and you have built **an elevator**
+No windows open? A cardboard box drops in. The raccoon will sit on it, because it is a box.
 
-Get the snacks to the bin on the taskbar and they count. Drop the raccoon from too high and it lets go of one, and looks at you.
+## Moods
 
-No windows open? It brings its own cardboard boxes.
+| ![Standing, blinking and glancing](docs/mood-idle.gif) | ![Walking](docs/mood-walk.gif) | ![Falling with its arms out](docs/mood-fall.gif) | ![Landing flat](docs/mood-land.gif) | ![Sitting](docs/mood-sit.gif) | ![Sleeping](docs/mood-sleep.gif) |
+|:---:|:---:|:---:|:---:|:---:|:---:|
+| Up to something | Smells sugar | Regrets | Meant to do that | Is a box owner | Off duty |
 
-Between rounds it lives on your desktop, chases your cursor, and naps when you leave.
-
-## What works today
-
-![The raccoon, with a doughnut on its head, walking toward a bin with a sign that says 42](docs/round.png)
-
-**You can play a round.** Choose Play in the tray menu, and the raccoon starts walking. There is one doughnut, somewhere up high. There is one bin, on the taskbar, with a sign counting down from 60. Get the raccoon to the doughnut, and the doughnut to the bin.
-
-The raccoon turns around at the sides of the screen, and walks off every edge it meets. A box is always there to help. With a raccoon on it, it is heavy, and after two seconds the raccoon gets bored and steps off. The sign says YAY if you make it and AWW if you do not. There is no score yet, and one doughnut is a very small crime.
-
-**The rest of the time** it just lives here. It falls out of the sky, lands on the first window it meets, and sits on the edge with its paws together, up to something. Drag the window and the raccoon rides along. Close it, minimise it or yank it away, and down goes the raccoon, onto the next window or the taskbar.
-
-No windows open? Then a cardboard box drops in. You can drag it. Push it into the raccoon and the raccoon hops on, because it is a box. Lift it and you have an elevator. Between rounds, open a window and the box sees itself out after a few seconds.
-
-The raccoon obeys gravity at exactly 60 steps per second, on any screen. You can click straight through the gaps around it, even the one between its tail and its head. It stays until you right-click its icon near the clock and choose Quit. If you cannot find the icon, look behind the small arrow. Raccoons like it there.
-
-It only walks during a round, and it does not blink. It only knows about your main screen. But the whole program, game included, is 14,848 bytes. The picture at the top of this page is 6,591, and it cannot even fall. The target for the finished game is under 20 KB, with no libraries beyond what ships with Windows.
+Between rounds it stands around being suspicious. After two quiet minutes, it naps.
 
 ## House rules
 
-A raccoon in your house should have rules. These ones are for the raccoon.
+These are for the raccoon.
 
-- **It never moves, resizes or closes your windows.** Only you do.
-- **It does not go online.** It has no network code.
-- **It does not read your screen.** It knows where your windows are, never what they are called or what they say.
-- **It does not watch your typing.** No keyboard or mouse hooks.
-- **It leaves when asked.** If it ever freezes and cannot hear you, a watchdog shows it out within about 15 seconds. Yes, the raccoon has a dog.
-- **One raccoon at a time.** A second one sees the first, and backs out of the door.
-- **It never asks to be administrator.** Never give a raccoon the master key.
-- **It keeps to the list.** Every Windows function it may use is named in [allowed-imports.txt](src/allowed-imports.txt), with a reason. If the finished program uses any other, the build deletes it.
+- **Hands off the windows.** It never moves, resizes or closes yours.
+- **No snooping.** No internet, no keyboard or mouse hooks, no reading what your windows say.
+- **No master key.** It never asks to be administrator.
+- **Out when asked.** Right-click its icon near the clock and choose Quit. If it ever freezes, a watchdog shows it out within about 15 seconds. Yes, the raccoon has a dog.
+- **Only toys from [the list](src/allowed-imports.txt).** If it uses any other Windows function, the build deletes it.
 
-New versions also spend their first night in a [throwaway virtual machine](docs/build.md), not on anyone's real desktop.
+New versions spend their first night in a [throwaway virtual machine](docs/build.md), not on anyone's desktop.
 
-## Build it
+## Let it in
 
 You need Windows 11, or Windows 10 from 2018 or later, and the free Visual Studio Build Tools with "Desktop development with C++".
 
 ```powershell
-.\build.ps1             # build it, start nothing
-.\build.ps1 -Release    # without the debug checks
-.\build.ps1 -Run        # build it and let it in
+.\build.ps1 -Release -Run
 ```
 
-If PowerShell refuses to run scripts, use `powershell -ExecutionPolicy Bypass -File .\build.ps1`.
+Then right-click the raccoon's icon near the clock, and choose Play. The icon may be hiding behind the small arrow.
 
-The program lands in `%LOCALAPPDATA%\raxcoon\build`.
+If PowerShell refuses, use `powershell -ExecutionPolicy Bypass -File .\build.ps1 -Release -Run`. If your antivirus growls at a tiny unsigned program, that is its job. Leave it on. All the source is here to read.
 
-## If your antivirus growls
+## Raccoon school
 
-Tiny unsigned programs written in assembly are unusual, and antivirus software is suspicious of unusual things. That is its job, so please leave it switched on. All the source is here if you would rather read it and build your own.
+**Learned:** falling, standing on windows, loving boxes, stealing one doughnut, blinking.
 
-## Look around
+**Still to learn:** stealing many doughnuts, being thrown, manners.
 
-- [PLAN.md](PLAN.md): where this is going, one milestone at a time
+<details>
+<summary>Rummage through the bins</summary>
+
+- [PLAN.md](PLAN.md): where this is going
 - [NOTES.md](NOTES.md): what each milestone taught, for people new to assembly
-- [docs/main.md](docs/main.md): how the program starts, the loop it lives in, and the watchdog
-- [docs/clock.md](docs/clock.md): how time becomes steps
-- [docs/physics.md](docs/physics.md): gravity, and the floor
-- [docs/world.md](docs/world.md): how it finds windows to stand on
-- [docs/box.md](docs/box.md): the cardboard box
-- [docs/game.md](docs/game.md): the rules of Trash Night, and the numbers to change if you disagree with them
-- [docs/window.md](docs/window.md): the see-through window and the picture in it
-- [docs/sprites.md](docs/sprites.md): how a text file becomes a raccoon, and how to redraw it
-- [docs/tray.md](docs/tray.md): the icon near the clock, and the way out
-- [docs/win64.md](docs/win64.md): the macro that makes calling Windows bearable
+- The code, one page per file: [main](docs/main.md), [clock](docs/clock.md), [physics](docs/physics.md), [world](docs/world.md), [brain](docs/brain.md), [box](docs/box.md), [game](docs/game.md), [window](docs/window.md), [sprites](docs/sprites.md), [tray](docs/tray.md), [win64](docs/win64.md)
 - [docs/build.md](docs/build.md): how it is built, checked and sandboxed
 - [graphify-out/GRAPH_REPORT.md](graphify-out/GRAPH_REPORT.md): a generated map of the docs and scripts
 
-## Progress
-
-- [x] Move in
-- [x] Open a window
-- [x] Become see-through, in places
-- [x] Learn to leave when asked
-- [x] Discover gravity
-- [x] Look like a raccoon
-- [x] Stand on a window
-- [x] Get a cardboard box
-- [x] Steal one snack
-- [ ] Move like a raccoon
-- [ ] Steal many snacks
-- [ ] Be thrown, forgive you
-- [ ] Learn manners
-
-Desktop pets are an old and noble tradition, and this is not the first. It may be one of the few that makes you rearrange your spreadsheets to feed it.
+</details>
