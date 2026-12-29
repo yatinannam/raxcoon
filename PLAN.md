@@ -255,3 +255,4 @@ Desktop pets are an old idea. The eSheep remake, for example, already falls to t
 - [x] 2. Gravity
 - [x] 2b. One still raccoon in place of the square
 - [x] 3. Stand on windows, and a cardboard box
+- [x] 4. A rough round

@@ -28,13 +28,19 @@ Between rounds it lives on your desktop, chases your cursor, and naps when you l
 
 ## What works today
 
-A raccoon falls out of the sky, lands on the first window it meets, and sits on the edge with its paws together, up to something. Drag the window and the raccoon rides along. Close it, minimise it or yank it away, and down goes the raccoon, onto the next window or the taskbar.
+![The raccoon, with a doughnut on its head, walking toward a bin with a sign that says 42](docs/round.png)
 
-No windows open? Then a cardboard box drops in. You can drag it. Push it into the raccoon and the raccoon hops on, because it is a box. Lift it and you have an elevator. Open a window and the box sees itself out after a few seconds.
+**You can play a round.** Choose Play in the tray menu, and the raccoon starts walking. There is one doughnut, somewhere up high. There is one bin, on the taskbar, with a sign counting down from 60. Get the raccoon to the doughnut, and the doughnut to the bin.
+
+The raccoon turns around at the sides of the screen, and walks off every edge it meets. A box is always there to help. With a raccoon on it, it is heavy, and after two seconds the raccoon gets bored and steps off. The sign says YAY if you make it and AWW if you do not. There is no score yet, and one doughnut is a very small crime.
+
+**The rest of the time** it just lives here. It falls out of the sky, lands on the first window it meets, and sits on the edge with its paws together, up to something. Drag the window and the raccoon rides along. Close it, minimise it or yank it away, and down goes the raccoon, onto the next window or the taskbar.
+
+No windows open? Then a cardboard box drops in. You can drag it. Push it into the raccoon and the raccoon hops on, because it is a box. Lift it and you have an elevator. Between rounds, open a window and the box sees itself out after a few seconds.
 
 The raccoon obeys gravity at exactly 60 steps per second, on any screen. You can click straight through the gaps around it, even the one between its tail and its head. It stays until you right-click its icon near the clock and choose Quit. If you cannot find the icon, look behind the small arrow. Raccoons like it there.
 
-It cannot walk yet, and it does not blink. It only knows about your main screen. But the whole program, raccoon and box included, is 11,264 bytes. The picture at the top of this page is 6,591, and it cannot even fall. The target for the finished game is under 20 KB, with no libraries beyond what ships with Windows.
+It only walks during a round, and it does not blink. It only knows about your main screen. But the whole program, game included, is 14,848 bytes. The picture at the top of this page is 6,591, and it cannot even fall. The target for the finished game is under 20 KB, with no libraries beyond what ships with Windows.
 
 ## House rules
 
@@ -78,6 +84,7 @@ Tiny unsigned programs written in assembly are unusual, and antivirus software i
 - [docs/physics.md](docs/physics.md): gravity, and the floor
 - [docs/world.md](docs/world.md): how it finds windows to stand on
 - [docs/box.md](docs/box.md): the cardboard box
+- [docs/game.md](docs/game.md): the rules of Trash Night, and the numbers to change if you disagree with them
 - [docs/window.md](docs/window.md): the see-through window and the picture in it
 - [docs/sprites.md](docs/sprites.md): how a text file becomes a raccoon, and how to redraw it
 - [docs/tray.md](docs/tray.md): the icon near the clock, and the way out
@@ -95,7 +102,7 @@ Tiny unsigned programs written in assembly are unusual, and antivirus software i
 - [x] Look like a raccoon
 - [x] Stand on a window
 - [x] Get a cardboard box
-- [ ] Steal one snack
+- [x] Steal one snack
 - [ ] Move like a raccoon
 - [ ] Steal many snacks
 - [ ] Be thrown, forgive you
