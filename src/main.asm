@@ -4,6 +4,11 @@
 
 INCLUDE win64.inc
 
+EXTERN clockTimer:QWORD                 ; in clock.asm
+EXTERN resetClock:PROC
+EXTERN startClock:PROC
+EXTERN startPhysics:PROC                ; in physics.asm
+EXTERN updatePet:PROC
 EXTERN createMainWindow:PROC            ; in window.asm
 EXTERN createTray:PROC                  ; in tray.asm
 EXTERN removeTray:PROC
@@ -29,7 +34,7 @@ nextMessage     MSG <>
 ;
 ; Inputs:  none
 ; Output:  never returns. The process exit code is 0 after a normal close,
-;          1 if something could not be set up or the message loop broke,
+;          1 if something could not be set up or the main loop broke,
 ;          2 if the watchdog ended the program because it was stuck,
 ;          3 if a raccoon was already running.
 ; Changes: everything, which is fine because nobody is waiting for us
@@ -60,23 +65,38 @@ start PROC FRAME
     test    rax, rax
     jz      failed
 
+    call    startClock
+    test    rax, rax
+    jz      failed
+    call    startPhysics
+    test    eax, eax
+    jz      failed
     call    createMainWindow
     test    rax, rax
     jz      failed
+    call    resetClock
 
-messageLoop:
-    ; GetMessageA sleeps until there is a message, so an idle raccoon costs
-    ; nothing. The three zeros mean: any window, any kind of message.
-    WINCALL GetMessageA, ADDR nextMessage, 0, 0, 0
-
-    ; It has three kinds of answer, not two. Treating -1 as "there is a
-    ; message" would loop forever on an error, at full speed.
+mainLoop:
+    ; First deal with every message that is waiting. PeekMessageA does not wait
+    ; for one. It returns 0 when there are none left.
+    WINCALL PeekMessageA, ADDR nextMessage, 0, 0, 0, PM_REMOVE
     test    eax, eax
-    jz      quit                        ; 0: time to quit
-    js      failed                      ; negative: something went wrong
-
+    jz      allRead
+    cmp     nextMessage.message, WM_QUIT
+    je      quit
     WINCALL DispatchMessageA, ADDR nextMessage
-    jmp     messageLoop
+    jmp     mainLoop
+
+allRead:
+    call    updatePet
+
+    ; Sleep until the timer says a step is due, or a message arrives, whichever
+    ; comes first. A resting pet sets no timer, so it costs nothing.
+    WINCALL MsgWaitForMultipleObjectsEx, 1, ADDR clockTimer, INFINITE, QS_ALLINPUT, MWMO_INPUTAVAILABLE
+    ; If waiting fails, going round again would mean spinning at full speed.
+    cmp     eax, WAIT_FAILED
+    jne     mainLoop
+    jmp     failed
 
 quit:
     call    removeTray

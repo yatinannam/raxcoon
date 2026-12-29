@@ -9,6 +9,8 @@
     The raxcoon.exe to check.
 .PARAMETER Check
     Behaviour      looks, clicks, focus, idle cost and closing
+    Gravity        times a fall, checks the landing, and moves the floor.
+                   Docks a bar above the taskbar, so only on GitHub
     Tray           icon, menu, Quit, second copies and a taskbar crash.
                    Changes a taskbar setting and restarts the taskbar, so it
                    only ever runs on GitHub
@@ -19,7 +21,7 @@
 #>
 param(
     [Parameter(Mandatory)][string]$Exe,
-    [Parameter(Mandatory)][ValidateSet('Behaviour', 'Tray', 'Stays', 'Frozen')][string]$Check,
+    [Parameter(Mandatory)][ValidateSet('Behaviour', 'Gravity', 'Tray', 'Stays', 'Frozen')][string]$Check,
     [string]$Screenshot,
     [switch]$OnThisPc
 )
@@ -29,8 +31,8 @@ $ErrorActionPreference = 'Stop'
 if (-not $env:GITHUB_ACTIONS -and -not $OnThisPc) {
     throw 'This starts the program. Run it in a virtual machine, or pass -OnThisPc if you mean it.'
 }
-if (-not $env:GITHUB_ACTIONS -and $Check -in 'Tray', 'Stays') {
-    throw "The $Check check changes taskbar settings, so it never runs outside GitHub."
+if (-not $env:GITHUB_ACTIONS -and $Check -in 'Gravity', 'Tray', 'Stays') {
+    throw "The $Check check changes desktop settings, so it never runs outside GitHub."
 }
 
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
@@ -51,6 +53,34 @@ public static class Native {
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
     [DllImport("shell32.dll")] public static extern int Shell_NotifyIconGetRect(ref IconId id, out Rect rect);
     [DllImport("shcore.dll")] public static extern int GetProcessDpiAwareness(IntPtr process, out int awareness);
+    [DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint action, uint size, ref Rect rect, uint flags);
+
+    // A bar docked to an edge of the screen, the way the taskbar is.
+    [StructLayout(LayoutKind.Sequential)] public struct Bar { public uint Size; public IntPtr Window; public uint Message; public uint Edge; public Rect Rect; public IntPtr Extra; }
+    [DllImport("shell32.dll")] public static extern UIntPtr SHAppBarMessage(uint what, ref Bar bar);
+
+    [StructLayout(LayoutKind.Sequential)] public struct Message { public IntPtr Window; public uint Id; public IntPtr W, L; public uint Time; public int X, Y; public uint Private; }
+    [DllImport("user32.dll")] static extern bool PeekMessage(out Message message, IntPtr window, uint first, uint last, uint remove);
+
+    // Records when the window's top edge changes, until it has been still for a
+    // while. PowerShell alone is too slow to catch every step.
+    public static double[][] Watch(IntPtr window, int stillMs, int limitMs) {
+        var seen = new System.Collections.Generic.List<double[]>();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        double changed = 0;
+        while (clock.ElapsedMilliseconds < limitMs && clock.Elapsed.TotalMilliseconds - changed < stillMs) {
+            Message ignored;
+            PeekMessage(out ignored, IntPtr.Zero, 0, 0, 0);     // keep answering Windows meanwhile
+            Rect rect;
+            GetWindowRect(window, out rect);
+            if (seen.Count == 0 || seen[seen.Count - 1][1] != rect.Top) {
+                changed = clock.Elapsed.TotalMilliseconds;
+                seen.Add(new double[] { changed / 1000, rect.Top });
+            }
+            System.Threading.Thread.SpinWait(200);
+        }
+        return seen.ToArray();
+    }
 }
 '@
 
@@ -105,17 +135,31 @@ function Start-Pet($Path) {
     $process
 }
 
+function Get-WindowRect($Process) {
+    $rect = New-Object Native+Rect
+    $null = [Native]::GetWindowRect($Process.MainWindowHandle, [ref]$rect)
+    $rect
+}
+
+# The y position of the floor: the bottom of the space the taskbar leaves free.
+function Get-Floor {
+    $rect = New-Object Native+Rect
+    $null = [Native]::SystemParametersInfo(0x30, 0, [ref]$rect, 0)      # read
+    $rect.Bottom
+}
+
 function Test-Behaviour($Path) {
-    # An ordinary window for the pet to sit on, standing in for Notepad.
+    # An ordinary window for the pet to land in front of, standing in for
+    # Notepad. Its lower edge is hidden behind the taskbar.
     $form = New-Object System.Windows.Forms.Form
     $form.Text = 'Stand-in for Notepad'
     $form.StartPosition = 'Manual'
-    $form.SetBounds(120, 120, 420, 300)
+    $form.SetBounds(120, (Get-Floor) - 260, 420, 300)
     $form.BackColor = [System.Drawing.Color]::White
     $script:clicksBelow = 0
     $form.Add_MouseDown({ $script:clicksBelow++ })
     $box = New-Object System.Windows.Forms.TextBox
-    $box.Dock = 'Bottom'
+    $box.Dock = 'Top'
     $form.Controls.Add($box)
     $process = $null
 
@@ -130,15 +174,15 @@ function Test-Behaviour($Path) {
 
         $process = Start-Pet $Path
         Assert ($process.MainWindowTitle -eq 'Raxcoon') "Unexpected window title: '$($process.MainWindowTitle)'"
-        Wait-Briefly 500
-        Assert ([Native]::GetForegroundWindow() -eq $form.Handle) 'It took focus when it appeared.'
+        Wait-Until { (Get-WindowRect $process).Bottom -eq (Get-Floor) } 5 'It did not land on the taskbar.'
+        Wait-Briefly 300
+        Assert ([Native]::GetForegroundWindow() -eq $form.Handle) 'It took focus when it appeared or fell.'
 
         $awareness = -1
         $null = [Native]::GetProcessDpiAwareness($process.Handle, [ref]$awareness)
         Assert ($awareness -eq 2) "Windows may blur it: DPI awareness is $awareness, expected 2."
 
-        $rect = New-Object Native+Rect
-        $null = [Native]::GetWindowRect($process.MainWindowHandle, [ref]$rect)
+        $rect = Get-WindowRect $process
         $width = $rect.Right - $rect.Left
         $height = $rect.Bottom - $rect.Top
         Assert ($width -eq 64 -and $height -eq 64) "It is $width x $height pixels, expected 64 x 64."
@@ -181,6 +225,81 @@ function Test-Behaviour($Path) {
     finally {
         $form.Close()
         if ($process -and -not $process.HasExited) { $process.Kill() }
+    }
+}
+
+function Test-Gravity($Path) {
+    $floor = Get-Floor
+    $process = Start-Process $Path -PassThru
+    $null = $process.Handle
+    try {
+        # Do not use Start-Pet here. It looks 20 times a second, and by then the
+        # fall would be half over.
+        $clock = [Diagnostics.Stopwatch]::StartNew()
+        do {
+            Assert ($clock.ElapsedMilliseconds -lt 15000) 'No window appeared within 15 seconds.'
+            $window = [Native]::FindWindow('Raxcoon', [NullString]::Value)
+        } while ($window -eq [IntPtr]::Zero)
+        $seen = [Native]::Watch($window, 2000, 20000)
+
+        $first = $seen[0][1]
+        $last = $seen[-1][1]
+        $lowest = ($seen | ForEach-Object { $_[1] } | Measure-Object -Maximum).Maximum
+        Assert ($last -eq $floor - 64) "It came to rest with its feet at $($last + 64), but the floor is at $floor."
+        Assert ($lowest -eq $last) 'It sank into the floor before coming to rest.'
+
+        # Falling a distance d from rest takes a time t, where d = g * t * t / 2.
+        # So the square root of d grows in a straight line, and its slope gives g.
+        # Leave out the start, where whole pixels are too coarse, and the landing.
+        $points = @($seen | Where-Object { $_[1] -gt -64 + 40 -and $_[1] -lt $last } |
+            ForEach-Object { , @($_[0], [Math]::Sqrt($_[1] + 64)) })
+        Assert ($points.Count -ge 20) "Saw only $($points.Count) positions during the fall. First seen at $first."
+        $meanT = ($points | ForEach-Object { $_[0] } | Measure-Object -Average).Average
+        $meanD = ($points | ForEach-Object { $_[1] } | Measure-Object -Average).Average
+        $top = 0.0; $bottom = 0.0
+        foreach ($point in $points) {
+            $top += ($point[0] - $meanT) * ($point[1] - $meanD)
+            $bottom += ($point[0] - $meanT) * ($point[0] - $meanT)
+        }
+        $slope = $top / $bottom
+        $gravity = [Math]::Round(2 * $slope * $slope)
+        $rate = [Math]::Round(($points.Count - 1) / ($points[-1][0] - $points[0][0]), 1)
+        Write-Host "Falls   gaining $gravity pixels per second every second (wanted 2250), in $rate moves per second"
+        Assert ([Math]::Abs($gravity - 2250) -le 2250 * 0.05) 'It does not fall at the right speed.'
+        Assert ($rate -ge 50) 'It moves in too few steps to look smooth.'
+        Write-Host 'Lands   exactly on the taskbar, and then lies perfectly still'
+
+        # Raise the floor by docking a bar 150 pixels tall above the taskbar, as
+        # a taller taskbar would. Then take the bar away again.
+        $form = New-Object System.Windows.Forms.Form
+        $bar = New-Object Native+Bar
+        $bar.Size = [System.Runtime.InteropServices.Marshal]::SizeOf([type][Native+Bar])
+        $bar.Window = $form.Handle
+        $bar.Message = 0x8001
+        $bar.Edge = 3       # the bottom
+        $null = [Native]::SHAppBarMessage(0, [ref]$bar)     # add
+        $space = New-Object Native+Rect
+        $space.Right = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Width
+        $space.Top = $floor - 150
+        $space.Bottom = $floor
+        $bar.Rect = $space
+        $null = [Native]::SHAppBarMessage(3, [ref]$bar)     # reserve that space
+        Wait-Until { (Get-Floor) -eq $floor - 150 } 5 "Test setup failed: the floor is at $(Get-Floor), not raised."
+        $process.Refresh()
+        Wait-Until { (Get-WindowRect $process).Bottom -eq $floor - 150 } 3 'The floor rose, but the pet did not follow.'
+
+        $null = [Native]::SHAppBarMessage(1, [ref]$bar)     # remove
+        $moves = [Native]::Watch($window, 1000, 5000)
+        $feet = (Get-WindowRect $process).Bottom
+        Assert ((Get-Floor) -eq $floor) "Test setup failed: the floor is at $(Get-Floor), not back at $floor."
+        Assert ($feet -eq $floor) "The floor went back to $floor, but its feet are at $feet."
+        Assert ($moves.Count -ge 10) "It jumped down in $($moves.Count) moves. It should have fallen."
+        Write-Host 'Floor   it follows the taskbar up, and falls when the taskbar goes back down'
+        if ($Screenshot) { $null = Save-Desktop $Screenshot }
+        Write-Host "Passed  $Path"
+    }
+    finally {
+        if (-not $process.HasExited) { $process.Kill() }
     }
 }
 
@@ -319,6 +438,7 @@ function Test-Frozen($Path) {
 
 switch ($Check) {
     'Behaviour' { Test-Behaviour $Exe }
+    'Gravity' { Test-Gravity $Exe }
     'Tray' { Test-Tray $Exe }
     'Stays' { Test-Stays $Exe }
     'Frozen' { Test-Frozen $Exe }

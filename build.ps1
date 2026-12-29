@@ -11,13 +11,17 @@
     Build without debug checks or symbols. This is the build whose size counts.
 .PARAMETER Run
     Run the program on this PC after building, wait for it, and report its
-    exit code. Without this switch nothing is ever started.
+    exit code. Without this switch the raccoon is never started.
+.PARAMETER Test
+    Also build and run the self-test, a separate small program that opens no
+    window. See tests\selftest.asm.
 .EXAMPLE
     .\build.ps1 -Run
 #>
 param(
     [switch]$Release,
-    [switch]$Run
+    [switch]$Run,
+    [switch]$Test
 )
 
 $ErrorActionPreference = 'Stop'
@@ -89,35 +93,50 @@ New-Item -ItemType Directory -Force $out | Out-Null
 $asmFlags = @('/nologo', '/c', '/W3', '/WX', "/I$src")
 $linkFlags = @(
     '/NOLOGO', '/WX', '/NODEFAULTLIB', '/MACHINE:X64', '/SUBSYSTEM:WINDOWS',
-    '/ENTRY:start', '/INCREMENTAL:NO', "/LIBPATH:$($tools.Libs)", "/OUT:$exe"
+    '/ENTRY:start', '/INCREMENTAL:NO', "/LIBPATH:$($tools.Libs)"
 )
 if ($Release) {
     $linkFlags += @('/OPT:REF', '/OPT:ICF')
 } else {
     $asmFlags += @('/Zi', '/DDEBUG')
-    $linkFlags += @('/DEBUG', "/PDB:$out\raxcoon.pdb")
+    $linkFlags += '/DEBUG'
 }
 
-$objects = foreach ($file in Get-ChildItem $src -Filter *.asm) {
-    $obj = Join-Path $out "$($file.BaseName).obj"
-    & $tools.Ml64 @asmFlags "/Fo$obj" $file.FullName | Out-Host
-    if ($LASTEXITCODE -ne 0) { throw "Assembling $($file.Name) failed." }
+function Invoke-Assembler($File) {
+    $obj = Join-Path $out "$($File.BaseName).obj"
+    & $tools.Ml64 @asmFlags "/Fo$obj" $File.FullName | Out-Host
+    if ($LASTEXITCODE -ne 0) { throw "Assembling $($File.Name) failed." }
     $obj
 }
+
+function Invoke-Linker($Target, $Inputs) {
+    & $tools.Link @linkFlags "/OUT:$Target" $Inputs kernel32.lib user32.lib gdi32.lib shell32.lib | Out-Host
+    if ($LASTEXITCODE -ne 0) { throw "Linking $Target failed." }
+    Assert-AllowedImports $tools.Dumpbin $Target (Join-Path $src 'allowed-imports.txt')
+}
+
+$objects = Get-ChildItem $src -Filter *.asm | ForEach-Object { Invoke-Assembler $_ }
 
 $resources = Join-Path $out 'raxcoon.res'
 & $tools.Rc /nologo "/fo$resources" (Join-Path $src 'raxcoon.rc') | Out-Host
 if ($LASTEXITCODE -ne 0) { throw 'Compiling resources failed.' }
 
-& $tools.Link @linkFlags $objects $resources kernel32.lib user32.lib gdi32.lib shell32.lib | Out-Host
-if ($LASTEXITCODE -ne 0) { throw 'Linking failed.' }
-
 Write-Host ''
-Assert-AllowedImports $tools.Dumpbin $exe (Join-Path $src 'allowed-imports.txt')
+Invoke-Linker $exe (@($objects) + $resources)
 
 $size = (Get-Item $exe).Length
 Write-Host "Built   $exe"
 Write-Host ('Size    {0:N0} bytes ({1:N1} KB), {2} build' -f $size, ($size / 1KB), $flavor)
+
+if ($Test) {
+    # The same code, with the self-test in place of main.asm.
+    $testObject = Invoke-Assembler (Get-Item (Join-Path $PSScriptRoot 'tests\selftest.asm'))
+    $testExe = Join-Path $out 'selftest.exe'
+    Invoke-Linker $testExe (@($objects | Where-Object { $_ -notlike '*\main.obj' }) + $testObject)
+    $process = Start-Process $testExe -PassThru -Wait
+    if ($process.ExitCode -ne 0) { throw "Self-test: check $($process.ExitCode) failed. See tests\selftest.asm." }
+    Write-Host 'Tested  every self-test check passed'
+}
 
 if ($Run) {
     # PowerShell does not wait for windowed programs unless told to.

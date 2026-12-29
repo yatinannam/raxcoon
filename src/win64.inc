@@ -5,6 +5,9 @@
 ; ---- Messages Windows sends us ---------------------------------------------
 WM_NULL             EQU 0               ; means nothing, does nothing
 WM_DESTROY          EQU 2               ; our window is gone
+WM_QUIT             EQU 12h             ; time for the program to end
+WM_SETTINGCHANGE    EQU 1Ah             ; a system setting changed
+WM_DISPLAYCHANGE    EQU 7Eh             ; the screen changed size
 WM_LBUTTONUP        EQU 202h            ; left mouse button released
 WM_RBUTTONUP        EQU 205h            ; right mouse button released
 WM_APP              EQU 8000h           ; numbers from here up are ours to define
@@ -36,8 +39,18 @@ TPM_RIGHTBUTTON     EQU 2               ; either mouse button can pick a line
 TPM_NONOTIFY        EQU 80h             ; no messages about it, please
 TPM_RETURNCMD       EQU 100h            ; just return what was picked
 
-; ---- Threads ---------------------------------------------------------------
+; ---- Waiting ---------------------------------------------------------------
 SMTO_NORMAL         EQU 0               ; wait for the answer, up to the limit
+PM_REMOVE           EQU 1               ; take the message out of the queue
+INFINITE            EQU 0FFFFFFFFh      ; no time limit
+QS_ALLINPUT         EQU 4FFh            ; wake up for any kind of message
+MWMO_INPUTAVAILABLE EQU 4               ; even one that arrived before we waited
+WAIT_FAILED         EQU -1
+CREATE_WAITABLE_TIMER_HIGH_RESOLUTION EQU 2
+TIMER_ALL_ACCESS    EQU 1F0003h
+
+; ---- Screens ---------------------------------------------------------------
+MONITOR_DEFAULTTOPRIMARY EQU 1          ; the main screen
 
 ; ---- Errors ----------------------------------------------------------------
 ERROR_ALREADY_EXISTS EQU 183
@@ -99,10 +112,25 @@ NOTIFYICONDATA STRUCT
     hBalloonIcon    QWORD ?
 NOTIFYICONDATA ENDS
 
+; Describes a screen. Each group of four is left, top, right, bottom.
+MONITORINFO STRUCT
+    cbSize          DWORD ?             ; size of this structure
+    screenLeft      DWORD ?             ; the whole screen
+    screenTop       DWORD ?
+    screenRight     DWORD ?
+    screenBottom    DWORD ?
+    workLeft        DWORD ?             ; the part the taskbar leaves free
+    workTop         DWORD ?
+    workRight       DWORD ?
+    workBottom      DWORD ?
+    dwFlags         DWORD ?
+MONITORINFO ENDS
+
 ; Stop the build if a layout is wrong. Windows would not tell us.
 .ERRNZ SIZEOF WNDCLASSEX - 80
 .ERRNZ SIZEOF BITMAPINFOHEADER - 40
 .ERRNZ SIZEOF NOTIFYICONDATA - 528
+.ERRNZ SIZEOF MONITORINFO - 40
 
 ; One message.
 MSG STRUCT
@@ -127,23 +155,30 @@ EXTERN CreateDIBSection:PROC
 EXTERN CreateMutexA:PROC
 EXTERN CreatePopupMenu:PROC
 EXTERN CreateThread:PROC
+EXTERN CreateWaitableTimerExW:PROC
 EXTERN CreateWindowExA:PROC
 EXTERN DefWindowProcA:PROC
 EXTERN DispatchMessageA:PROC
 EXTERN ExitProcess:PROC
 EXTERN GetCursorPos:PROC
 EXTERN GetLastError:PROC
-EXTERN GetMessageA:PROC
 EXTERN GetModuleHandleA:PROC
+EXTERN GetMonitorInfoA:PROC
 EXTERN LoadCursorA:PROC
 EXTERN LoadIconA:PROC
+EXTERN MonitorFromWindow:PROC
+EXTERN MsgWaitForMultipleObjectsEx:PROC
+EXTERN PeekMessageA:PROC
 EXTERN PostMessageA:PROC
 EXTERN PostQuitMessage:PROC
+EXTERN QueryPerformanceCounter:PROC
+EXTERN QueryPerformanceFrequency:PROC
 EXTERN RegisterClassExA:PROC
 EXTERN RegisterWindowMessageA:PROC
 EXTERN SelectObject:PROC
 EXTERN SendMessageTimeoutA:PROC
 EXTERN SetForegroundWindow:PROC
+EXTERN SetWaitableTimer:PROC
 EXTERN Shell_NotifyIconA:PROC
 EXTERN ShowWindow:PROC
 EXTERN Sleep:PROC
@@ -162,7 +197,7 @@ EXTERN UpdateLayeredWindow:PROC
 ;   Write "ADDR name" to pass the address of something, not its value.
 ;
 ; Example:
-;   WINCALL GetMessageA, ADDR nextMessage, 0, 0, 0
+;   WINCALL PeekMessageA, ADDR nextMessage, 0, 0, 0, PM_REMOVE
 ;
 ; With no arguments listed, the registers are passed on exactly as they are.
 ;

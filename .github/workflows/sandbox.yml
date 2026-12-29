@@ -19,7 +19,7 @@ jobs:
       fail-fast: false
       matrix:
         # One machine for each combination, all at the same time.
-        check: [Behaviour, Tray, Stays, Frozen]
+        check: [Behaviour, Gravity, Tray, Stays, Frozen]
         build: [debug, release]
     defaults:
       run:
@@ -29,14 +29,14 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Build
-        run: .\build.ps1 -Release:$${{ matrix.build == 'release' }}
+      - name: Build and self-test
+        run: .\build.ps1 -Test -Release:$${{ matrix.build == 'release' }}
 
       - name: Run
         run: .\tools\smoke.ps1 -Exe "$env:LOCALAPPDATA\raxcoon\build\${{ matrix.build }}\raxcoon.exe" -Check ${{ matrix.check }} -Screenshot desktop.png
 
       - uses: actions/upload-artifact@v7
-        if: always() && (matrix.check == 'Behaviour' || matrix.check == 'Tray')
+        if: always() && contains(fromJSON('["Behaviour", "Gravity", "Tray"]'), matrix.check)
         with:
           name: desktop-${{ matrix.check }}-${{ matrix.build }}
           path: desktop.png

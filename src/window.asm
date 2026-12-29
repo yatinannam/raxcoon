@@ -5,10 +5,10 @@
 ; ============================================================================
 
 INCLUDE win64.inc
+INCLUDE pet.inc
 
-PET_SIZE        EQU 64                  ; width and height, in pixels
-PET_LEFT        EQU 200                 ; where it appears on the main screen
-PET_TOP         EQU 200
+EXTERN floorChanged:PROC                ; in physics.asm
+
 CORNER_CUT      EQU 16                  ; how much to slice off each corner
 
 ; A pixel is 4 bytes: alpha, red, green, blue. Alpha is how solid it is, from
@@ -19,7 +19,6 @@ SEE_THROUGH     EQU 0
 .const
 
 windowName      DB "Raxcoon", 0
-petPosition     DD PET_LEFT, PET_TOP
 
 ; 32 bits per pixel. The height is negative so that the first pixel in memory
 ; is the top left one. With a positive height, pictures start at the bottom.
@@ -33,7 +32,10 @@ blending        DB AC_SRC_OVER, 0, 255, AC_SRC_ALPHA
 
 .data?
 
+PUBLIC petPosition                      ; physics.asm sets where the pet starts
+
 windowClass     WNDCLASSEX <>
+petPosition     DWORD 2 DUP (?)         ; left, top: where the window is now
 mainWindow      QWORD ?                 ; our window's handle
 surface         QWORD ?                 ; the drawing surface holding our picture
 pixels          QWORD ?                 ; address of the picture's first pixel
@@ -175,6 +177,33 @@ paintPet ENDP
 
 
 ; ----------------------------------------------------------------------------
+; movePet - move the window, unless it is there already
+;
+; Inputs:  ecx = left, edx = top
+; Output:  none
+; Changes: rax, rcx, rdx, r8 to r11, xmm0 to xmm5, flags, petPosition
+; ----------------------------------------------------------------------------
+movePet PROC FRAME
+    sub     rsp, 48h                    ; 9 arguments again, as in paintPet
+    .allocstack 48h
+    .endprolog
+
+    cmp     ecx, petPosition
+    jne     move
+    cmp     edx, petPosition + 4
+    je      done
+move:
+    mov     petPosition, ecx
+    mov     petPosition + 4, edx
+    ; No picture this time. Windows keeps the one it has and only moves it.
+    WINCALL UpdateLayeredWindow, mainWindow, 0, ADDR petPosition, 0, 0, 0, 0, 0, 0
+done:
+    add     rsp, 48h
+    ret
+movePet ENDP
+
+
+; ----------------------------------------------------------------------------
 ; drawSquare - fill the picture with a square whose corners are see-through
 ;
 ; A pixel's distance from the nearest side, plus its distance from the nearest
@@ -247,6 +276,10 @@ windowProc PROC FRAME
 
     cmp     edx, WM_DESTROY
     je      destroyed
+    cmp     edx, WM_SETTINGCHANGE       ; the taskbar moved, among other things
+    je      lookAgain
+    cmp     edx, WM_DISPLAYCHANGE       ; the screen changed size
+    je      lookAgain
 
     ; Not a message we care about, so let Windows do the usual thing. The
     ; arguments are still in the registers they arrived in, so there is nothing
@@ -255,9 +288,15 @@ windowProc PROC FRAME
     add     rsp, 28h
     ret
 
+lookAgain:
+    call    floorChanged
+    xor     eax, eax
+    add     rsp, 28h
+    ret
+
 destroyed:
-    ; Closing a window does not end a program. This makes GetMessageA return 0
-    ; in the message loop, and that ends it.
+    ; Closing a window does not end a program. This makes the message
+    ; loop find WM_QUIT, and that ends it.
     WINCALL PostQuitMessage, 0
     xor     eax, eax
     add     rsp, 28h
