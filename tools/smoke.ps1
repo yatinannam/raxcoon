@@ -1360,7 +1360,7 @@ switch ($Check) {
     'Behaviour' { Assert-Recordings $Exe; Assert-IgnoresStrangers $Exe; Test-Behaviour $Exe }
     'Gravity' { Test-Gravity $Exe }
     'Windows' { Test-Windows $Exe }
-    'Box' { Test-Box $Exe }
+    'Box' { Test-Box (Get-ListeningCopy $Exe) }
     'Poses' { Test-Poses (Get-ListeningCopy $Exe) }
     'Win' { Test-Win (Get-ListeningCopy $Exe) }
     'Lose' { Test-Lose (Get-ListeningCopy $Exe) }
