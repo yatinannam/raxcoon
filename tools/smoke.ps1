@@ -390,6 +390,7 @@ function Start-Pet($Path) {
 
 # The numbers in src\pet.inc.
 $recordings = @{ 3 = 'nap'; 4 = 'fall'; 5 = 'box'; 7 = 'hop'; 8 = 'grab'; 9 = 'yay'; 10 = 'aww'; 11 = 'play' }
+$homeMade = @{ 1 = 'step1'; 2 = 'step2'; 6 = 'land' }
 
 # These machines have no loudspeakers. So build.ps1 -Test makes another raccoon,
 # with a winmm.dll that writes down what it should play. See tests\ears.asm.
@@ -420,29 +421,25 @@ function Assert-IgnoresStrangers($Path) {
 
 # Everything it wanted to play so far. Time is in seconds, on the same clock as
 # Get-Now.
-function Get-Heard($Path) {
+function Get-Records($Path) {
     $file = Join-Path (Split-Path $Path) 'heard.bin'
     if (-not (Test-Path $file)) { return }
     $stream = [IO.File]::Open($file, 'Open', 'Read', 'ReadWrite')
     $bytes = New-Object byte[] $stream.Length
     $null = $stream.Read($bytes, 0, $bytes.Length)
     $stream.Close()
-    # The home-made sounds arrive as addresses. The first one is always the flop,
-    # after the fall at the start, and the others lie in front of it.
-    $flop = 0
     for ($at = 0; $at + 24 -le $bytes.Length; $at += 24) {
-        $what = [BitConverter]::ToInt64($bytes, $at + 8)
-        if ($what -gt 65535 -and -not $flop) { $flop = $what }
+        $what = [int][BitConverter]::ToInt64($bytes, $at + 8)
         [pscustomobject]@{
             Time = [BitConverter]::ToInt64($bytes, $at) / [Diagnostics.Stopwatch]::Frequency
-            Name = if ($what -eq 0) { 'stop' } elseif ($what -le 65535) { $recordings[[int]$what] } else {
-                switch ($flop - $what) { 0 { 'land' } 8844 { 'step2' } 17688 { 'step1' } default { "address $what" } }
-            }
-            Address = $what
-            GivesWay = ([BitConverter]::ToInt64($bytes, $at + 16) -band 0x10) -ne 0
+            Name = if ($what -ge 256) { 'stop' } elseif ($what -eq 0) { 'silence' } else { "$($recordings[$what])$($homeMade[$what])" }
+            Address = [BitConverter]::ToInt64($bytes, $at + 16)
         }
     }
 }
+function Get-Heard($Path) { Get-Records $Path | Where-Object { $_.Name -notin 'silence', 'stop' } }
+# Is it playing silence, to keep wireless headphones awake?
+function Test-Awake($Path) { @(Get-Records $Path | Where-Object { $_.Name -in 'silence', 'stop' })[-1].Name -eq 'silence' }
 
 function Get-Now { [Diagnostics.Stopwatch]::GetTimestamp() / [Diagnostics.Stopwatch]::Frequency }
 
@@ -988,7 +985,6 @@ function Test-Poses($Path) {
         Assert (($heard.Name -join ' ') -eq 'fall land') "It should squeak and then flop, but we heard: $($heard.Name -join ', ')."
         $late = [Math]::Round($heard[1].Time - $began - $film[$landing].Time, 3)
         Assert ([Math]::Abs($late) -le 0.1) "The flop came $late seconds after the picture."
-        Assert (-not $heard[1].GivesWay) 'The flop waits for the squeak to end.'
         Write-Host "Heard   a squeak, and a flop within $([Math]::Abs($late)) seconds of the picture"
 
         # A single unknown picture is one we caught in the middle of a change.
@@ -1090,7 +1086,15 @@ function Test-Win($Path) {
         Write-Host "Won     after $seconds seconds, and the sign says YAY"
         Wait-Until { -not [Native]::IsWindowVisible((Get-Bin)) } 6 'The bin stayed after the round.'
 
+        # Wireless headphones must stay awake for the whole round, and then get
+        # their sleep. Ten seconds after the last sound, there is silence for real.
         $heard = @(Get-Heard $Path)
+        $start = ($heard | Where-Object { $_.Name -eq 'play' }).Time
+        $end = ($heard | Where-Object { $_.Name -eq 'yay' }).Time
+        $naps = @(Get-Records $Path | Where-Object { $_.Name -eq 'stop' -and $_.Time -gt $start -and $_.Time -lt $end })
+        Assert ($naps.Count -eq 0 -and (Test-Awake $Path)) 'It let the headphones fall asleep during the round.'
+        Wait-Until { -not (Test-Awake $Path) } 13 'It keeps the headphones awake for ever.'
+        Write-Host "Awake   headphones get silence during the round, and rest $([Math]::Round((Get-Records $Path)[-1].Time - $heard[-1].Time)) seconds after the last sound"
         $story = ($heard.Name | Where-Object { $_ -notmatch 'step|land|fall|box' }) -join ' '
         Assert ($story -match '^play( hop)+ grab( hop)* yay$') "This is not how a round should sound: $story."
         $steps = Assert-Steps $heard
@@ -1099,7 +1103,7 @@ function Test-Win($Path) {
         if ($Screenshot) {
             foreach ($name in 'step1', 'step2', 'land') {
                 $sound = $heard | Where-Object { $_.Name -eq $name } | Select-Object -First 1
-                [IO.File]::WriteAllBytes((Join-Path $PWD "home-made-$name.wav"), [Native]::Memory($process.Handle, $sound.Address, 8844))
+                [IO.File]::WriteAllBytes((Join-Path $PWD "home-made-$name.wav"), [Native]::Memory($process.Handle, $sound.Address - 44, 8844))
             }
         }
         Write-Host "Passed  $Path"
@@ -1246,8 +1250,11 @@ function Test-Tray($Path) {
             [System.Windows.Forms.SendKeys]::SendWait('{DOWN}{DOWN}{ENTER}')
             Wait-Until { -not (Test-MenuOpen) } 3 'Choosing Sound did not close the menu.'
             Wait-Briefly 300
-            $heard = @(Get-Heard $Path)
-            Assert ($heard[-1].Name -eq $expected) "After choosing Sound we heard '$($heard[-1].Name)', expected '$expected'."
+            if ($expected -eq 'stop') { Assert (-not (Test-Awake $Path)) 'Sound is off, but something is still playing.' }
+            else {
+                $heard = @(Get-Heard $Path)
+                Assert ($heard[-1].Name -eq $expected -and (Test-Awake $Path)) "After choosing Sound we heard '$($heard[-1].Name)', expected '$expected'."
+            }
         }
         Write-Host 'Sound   goes off and on again, and so does its check mark'
 

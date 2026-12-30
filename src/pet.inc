@@ -21,8 +21,8 @@ IS_LANDING      EQU 3
 IS_SITTING      EQU 4
 IS_SLEEPING     EQU 5
 
-; What it can sound like, from unimportant to important. See sound.asm. The
-; recordings have the same numbers in raxcoon.rc.
+; What it can sound like. The tunes come last. See sound.asm. The recordings have
+; the same numbers in raxcoon.rc.
 SOUND_STEP1     EQU 1
 SOUND_STEP2     EQU 2
 SOUND_NAP       EQU 3

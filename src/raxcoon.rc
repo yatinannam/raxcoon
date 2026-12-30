@@ -27,9 +27,7 @@ FILETYPE 1
         {
             VALUE "FileDescription", "Raxcoon"
             VALUE "FileVersion", "0.5"
-            VALUE "ProductName", "Raxcoon"
-            VALUE "ProductVersion", "0.5"
-            VALUE "LegalCopyright", "Raccoon voice: ""Raccoon Chatter"" by jnargus, opengameart.org/content/raccoon-chatter, CC BY 3.0, creativecommons.org/licenses/by/3.0. Shortened and made quieter."
+            VALUE "LegalCopyright", "Voice: ""Raccoon Chatter"" by jnargus, opengameart.org/content/raccoon-chatter, CC BY 3.0, creativecommons.org/licenses/by/3.0. Shortened and made quieter."
         }
     }
     BLOCK "VarFileInfo"

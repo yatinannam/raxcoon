@@ -16,6 +16,7 @@ DispatchMessageA            # pass a message to our window procedure
 DwmGetWindowAttribute       # where the visible part of a window is
 EnumWindows                 # find the windows to stand on
 ExitProcess                 # quit
+FindResourceA               # find a recording inside our own .exe
 GetCursorPos                # open the menu at the mouse, and drag our box with it
 GetLastError                # ask why the last call went wrong
 GetModuleHandleA            # find out our own program's handle
@@ -23,10 +24,11 @@ GetMonitorInfoA             # find out where the taskbar starts
 GetWindowInfo               # is that window visible, and what kind is it
 LoadCursorA                 # the normal arrow pointer
 LoadIconA                   # the plain program icon, until there is art
+LoadResource                # and get hold of it
+LockResource                # and its address
 MonitorFromWindow           # find the main screen
 MsgWaitForMultipleObjectsEx # sleep until the timer or a message, using no processor time
 PeekMessageA                # fetch the next message, if there is one
-PlaySoundA                  # play one of our own sounds
 PostMessageA                # only to ourselves, after the menu closes
 PostQuitMessage             # tell our message loop to stop
 QueryPerformanceCounter     # read the stopwatch
@@ -44,3 +46,8 @@ ShowWindow                  # show and hide our own windows without taking focus
 Sleep                       # the watchdog waits with this
 TrackPopupMenu              # show the menu and wait for a choice
 UpdateLayeredWindow         # hand our finished picture to Windows
+waveOutClose                # give up a connection to the loudspeakers that broke
+waveOutOpen                 # connect to the loudspeakers or headphones
+waveOutPrepareHeader        # show Windows a sound that we will play later
+waveOutReset                # stop a sound
+waveOutWrite                # play one of our own sounds

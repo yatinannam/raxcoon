@@ -151,7 +151,7 @@ if ($Test) {
     # The same code, with the self-test in place of main.asm.
     $testObject = Invoke-Assembler (Get-Item (Join-Path $PSScriptRoot 'tests\selftest.asm'))
     $testExe = Join-Path $out 'selftest.exe'
-    Invoke-Linker $testExe (@($objects | Where-Object { $_ -notlike '*\main.obj' }) + $testObject)
+    Invoke-Linker $testExe (@($objects | Where-Object { $_ -notlike '*\main.obj' }) + $testObject + $resources)
 
     # For tools\smoke.ps1: a winmm.dll that listens and plays nothing, and a
     # raccoon that uses it. This one is made of the same parts as the real one,
@@ -159,7 +159,8 @@ if ($Test) {
     $ears = Join-Path $out 'ears'
     New-Item -ItemType Directory -Force $ears | Out-Null
     $earsObject = Invoke-Assembler (Get-Item (Join-Path $PSScriptRoot 'tests\ears.asm'))
-    & $tools.Link /NOLOGO /WX /DLL /NOENTRY /NODEFAULTLIB /MACHINE:X64 /OPT:REF /EXPORT:PlaySoundA "/LIBPATH:$($tools.Libs)" "/OUT:$ears\winmm.dll" $earsObject $libraries | Out-Host
+    $exports = 'Close', 'Open', 'PrepareHeader', 'Reset', 'Write' | ForEach-Object { "/EXPORT:waveOut$_" }
+    & $tools.Link /NOLOGO /WX /DLL /NOENTRY /NODEFAULTLIB /MACHINE:X64 /OPT:REF $exports "/LIBPATH:$($tools.Libs)" "/OUT:$ears\winmm.dll" $earsObject $libraries | Out-Host
     if ($LASTEXITCODE -ne 0) { throw 'Linking the listening winmm.dll failed.' }
     Invoke-Linker "$ears\raxcoon.exe" (@($objects) + $resources)
 

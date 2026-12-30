@@ -12,6 +12,7 @@ EXTERN updateWorld:PROC
 EXTERN createBox:PROC                   ; in box.asm
 EXTERN createGame:PROC                  ; in game.asm
 EXTERN makeSounds:PROC                  ; in sound.asm
+EXTERN openSounds:PROC
 EXTERN createCanvas:PROC                ; in window.asm
 EXTERN createPet:PROC
 EXTERN createTray:PROC                  ; in tray.asm
@@ -82,6 +83,7 @@ start PROC FRAME
     test    rax, rax
     jz      failed
     call    makeSounds
+    call    openSounds
     call    startPhysics
     test    eax, eax
     jz      failed

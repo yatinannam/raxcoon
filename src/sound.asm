@@ -1,15 +1,23 @@
 ; ============================================================================
 ; sound.asm - what the raccoon sounds like
 ;
-; Seven sounds are recordings, stored in the .exe by raxcoon.rc. The other
+; Eight sounds are recordings, stored in the .exe by raxcoon.rc. The other
 ; three, two footsteps and a flop, are made here with a little arithmetic when
-; the program starts. Windows plays them, one at a time.
+; the program starts.
+;
+; Every sound has its own connection to the loudspeakers, opened once and kept.
+; So sounds can overlap, and they start at once.
 ; ============================================================================
 
 INCLUDE win64.inc
 INCLUDE pet.inc
 
+EXTERN boxHeld:DWORD                    ; in box.asm
+EXTERN gameState:DWORD                  ; in game.asm
 EXTERN __ImageBase:BYTE                 ; our first byte, see brain.asm
+
+SOUNDS          EQU SOUND_PLAY + 1      ; how many there are, with the silence
+AWAKE_STEPS     EQU 10 * 60             ; how long to keep headphones awake
 
 ; A sound is a long list of numbers, called samples. Each one says how far the
 ; loudspeaker is pushed out or pulled in. Ours have 22050 of them per second.
@@ -43,7 +51,28 @@ SWING STRUCT
     bright          WORD ?              ; how sharp the noise is. 65535 is sharpest
 SWING ENDS
 
+; What Windows wants to know about something to play.
+WAVEHDR STRUCT
+    samples         QWORD ?             ; the address of the sound itself
+    bytes           DWORD ?
+    recorded        DWORD ?
+    user            QWORD ?
+    flags           DWORD ?             ; Windows notes here what it does with it
+    loops           DWORD ?             ; how many times to play it, if it loops
+    next            QWORD ?
+    reserved        QWORD ?
+WAVEHDR ENDS
+.ERRNZ SIZEOF WAVEHDR - 48
+
+; One sound, ready to play.
+VOICE STRUCT
+    device          QWORD ?             ; the connection, or 0
+    head            WAVEHDR <>
+VOICE ENDS
+
 .const
+
+waveType        DB "WAVE", 0            ; what raxcoon.rc calls the recordings
 
 ; The home-made sounds. A line with neither loud nor hiss does not start a new
 ; swing. It carries on with the one from the line above.
@@ -83,7 +112,7 @@ waveHeader      DB "RIFF"
 
 ; Where each sound is, in the order of the numbers in pet.inc, counted from the
 ; start of the program. 0 means it is a recording.
-waves           DD 0                    ; there is no sound 0
+waves           DD IMAGEREL silentWave  ; 0 is silence. See wakeUp
                 DD IMAGEREL stepWave    ; SOUND_STEP1
                 DD IMAGEREL otherStepWave
                 DD 0                    ; SOUND_NAP
@@ -99,16 +128,19 @@ waves           DD 0                    ; there is no sound 0
 
 .data?
 
-PUBLIC flopWave, lastSound, otherStepWave, soundOff, stepWave
+PUBLIC awakeLeft, flopWave, otherStepWave, soundOff, stepWave
 
 ALIGN 8
-; These three must stay together, because the table above counts from the first.
+; These must stay together, because the table above counts from the first.
 stepWave        BYTE WAVE_SIZE DUP (?)
 otherStepWave   BYTE WAVE_SIZE DUP (?)
 flopWave        BYTE WAVE_SIZE DUP (?)
+silentWave      BYTE WAVE_SIZE DUP (?)
 .ERRNZ WAVE_SIZE AND 3                  ; or ALIGN would be needed in between
 
-lastSound       DWORD ?                 ; the last one that Windows agreed to play
+ALIGN 8
+voices          VOICE SOUNDS DUP (<>)   ; in the order of the numbers in pet.inc
+awakeLeft       DWORD ?                 ; steps until the headphones may sleep
 soundOff        DWORD ?                 ; 1 if the player wants it quiet
 
 .code
@@ -153,7 +185,7 @@ makeSounds PROC FRAME
     .endprolog
 
     lea     rdi, stepWave
-    mov     edx, 3
+    mov     edx, 4                      ; the silence is a sound, too
 nextHeader:
     lea     rsi, waveHeader
     mov     ecx, WAVE_HEADER / 4
@@ -249,22 +281,270 @@ makeSounds ENDP
 
 
 ; ----------------------------------------------------------------------------
+; VOICE_AT register, number
+;
+; Puts the address of a sound's VOICE into a register. The number goes through
+; rax.
+; ----------------------------------------------------------------------------
+VOICE_AT MACRO register:REQ, number:REQ
+    imul    eax, number, SIZEOF VOICE
+    lea     register, voices
+    add     register, rax
+ENDM
+
+; ----------------------------------------------------------------------------
+; openSounds - connect every sound to the loudspeakers, or do it again
+;
+; This can take half a second, so do it when nobody is falling. An open
+; connection that plays nothing costs nothing.
+;
+; Inputs:  none
+; Output:  voices. Without any loudspeakers, every device stays 0
+; Changes: rax, rcx, rdx, r8 to r11, xmm0 to xmm5, flags
+; ----------------------------------------------------------------------------
+openSounds PROC FRAME
+    push    rbx
+    .pushreg rbx
+    sub     rsp, 20h
+    .allocstack 20h
+    .endprolog
+    xor     ebx, ebx
+nextSound:
+    mov     ecx, ebx
+    call    openSound
+    inc     ebx
+    cmp     ebx, SOUNDS
+    jb      nextSound
+
+    ; Let the silence go round and round. This is as close to for ever as 4
+    ; bytes can say: 13 years.
+    or      voices.head.flags, WHDR_LOOP
+    mov     voices.head.loops, 7FFFFFFFh
+    add     rsp, 20h
+    pop     rbx
+    ret
+openSounds ENDP
+
+
+; ----------------------------------------------------------------------------
+; openSound - connect one sound to the loudspeakers
+;
+; Inputs:  ecx = the sound, or 0 for the silence
+; Output:  its VOICE. The device is 0 if it failed
+; Changes: rax, rcx, rdx, r8 to r11, xmm0 to xmm5, flags
+; ----------------------------------------------------------------------------
+openSound PROC FRAME
+    push    rbx
+    .pushreg rbx
+    push    rsi
+    .pushreg rsi
+    sub     rsp, 38h                    ; waveOutOpen takes 6 arguments
+    .allocstack 38h
+    .endprolog
+
+    mov     esi, ecx                    ; esi = the sound, for now
+    VOICE_AT rbx, ecx                   ; rbx = its VOICE
+    mov     rcx, [rbx].VOICE.device
+    test    rcx, rcx
+    jz      notOpen
+    WINCALL waveOutReset, rcx           ; it cannot be closed while it plays
+    WINCALL waveOutClose, [rbx].VOICE.device
+notOpen:
+    mov     [rbx].VOICE.device, 0
+
+    lea     rdx, waves
+    mov     eax, [rdx + rsi * 4]
+    test    eax, eax
+    jz      recorded
+    lea     rcx, __ImageBase
+    lea     rsi, [rcx + rax]            ; rsi = its .wav file, in memory
+    jmp     lookInside
+recorded:
+    WINCALL FindResourceA, ADDR __ImageBase, rsi, ADDR waveType
+    test    rax, rax
+    jz      done
+    WINCALL LoadResource, ADDR __ImageBase, rax
+    WINCALL LockResource, rax
+    test    rax, rax
+    jz      done
+    mov     rsi, rax
+
+    ; A .wav file is a row of parts. Each has a name of 4 letters, its size, and
+    ; then its bytes. The first says what the numbers mean. Find the one with the
+    ; numbers. Assembly writes letters the other way round.
+lookInside:
+    mov     r8d, [rsi + 4]
+    lea     r8, [rsi + r8 + 8]          ; r8 = the end of the file
+    lea     rdx, [rsi + 12]             ; rdx = the first part
+nextPart:
+    cmp     rdx, r8
+    jae     done                        ; no numbers at all: a broken file
+    mov     eax, [rdx + 4]
+    cmp     dword ptr [rdx], "atad"
+    je      found
+    inc     eax
+    and     eax, -2                     ; parts always start at even places
+    lea     rdx, [rdx + rax + 8]
+    jmp     nextPart
+found:
+    add     rdx, 8
+    mov     [rbx].VOICE.head.samples, rdx
+    mov     [rbx].VOICE.head.bytes, eax
+    mov     [rbx].VOICE.head.flags, 0
+    mov     [rbx].VOICE.head.loops, 0
+
+    WINCALL waveOutOpen, ADDR [rbx].VOICE.device, WAVE_MAPPER, ADDR [rsi + 20], 0, 0, 0
+    test    eax, eax
+    jnz     failed
+    WINCALL waveOutPrepareHeader, [rbx].VOICE.device, ADDR [rbx].VOICE.head, SIZEOF WAVEHDR
+    test    eax, eax
+    jz      done
+failed:
+    mov     [rbx].VOICE.device, 0
+done:
+    add     rsp, 38h
+    pop     rsi
+    pop     rbx
+    ret
+openSound ENDP
+
+
+; ----------------------------------------------------------------------------
+; stopSound - stop a sound, if it is playing
+;
+; Inputs:  ecx = the sound, or 0 for the silence
+; Output:  none
+; Changes: rax, rcx, rdx, r8 to r11, xmm0 to xmm5, flags
+; ----------------------------------------------------------------------------
+stopSound PROC FRAME
+    sub     rsp, 28h
+    .allocstack 28h
+    .endprolog
+    VOICE_AT rdx, ecx
+    test    [rdx].VOICE.head.flags, WHDR_INQUEUE
+    jz      done
+    WINCALL waveOutReset, [rdx].VOICE.device
+done:
+    add     rsp, 28h
+    ret
+stopSound ENDP
+
+
+; ----------------------------------------------------------------------------
+; startSound - start a sound from its beginning, whatever else is playing
+;
+; Inputs:  ecx = the sound, or 0 for the silence
+; Output:  none
+; Changes: rax, rcx, rdx, r8 to r11, xmm0 to xmm5, flags
+; ----------------------------------------------------------------------------
+startSound PROC FRAME
+    push    rbx
+    .pushreg rbx
+    sub     rsp, 20h
+    .allocstack 20h
+    .endprolog
+
+    VOICE_AT rbx, ecx
+    call    stopSound
+    cmp     [rbx].VOICE.device, 0
+    je      done                        ; this PC has no loudspeakers
+    WINCALL waveOutWrite, [rbx].VOICE.device, ADDR [rbx].VOICE.head, SIZEOF WAVEHDR
+    test    eax, eax
+    jz      done
+
+    ; The connection is broken. Perhaps someone unplugged the headphones. Windows
+    ; usually finds the next ones by itself, but not always. So connect again,
+    ; but try only once, or a PC without sound would be busy with this for ever.
+    call    openSounds
+    cmp     [rbx].VOICE.device, 0
+    je      done
+    WINCALL waveOutWrite, [rbx].VOICE.device, ADDR [rbx].VOICE.head, SIZEOF WAVEHDR
+    test    eax, eax
+    jz      done
+    mov     [rbx].VOICE.device, 0
+done:
+    add     rsp, 20h
+    pop     rbx
+    ret
+startSound ENDP
+
+
+; ----------------------------------------------------------------------------
+; wakeUp - keep the headphones awake for the next ten seconds
+;
+; Wireless headphones doze off when nothing plays. Then the next sound comes up
+; to a second late. So we play them silence, and they stay awake.
+;
+; Inputs:  none
+; Output:  awakeLeft
+; Changes: rax, rcx, rdx, r8 to r11, xmm0 to xmm5, flags
+; ----------------------------------------------------------------------------
+wakeUp PROC FRAME
+    sub     rsp, 28h
+    .allocstack 28h
+    .endprolog
+    mov     awakeLeft, AWAKE_STEPS
+    cmp     soundOff, 0
+    jne     done
+    test    voices.head.flags, WHDR_INQUEUE
+    jnz     done                        ; the silence is playing already
+    xor     ecx, ecx
+    call    startSound
+done:
+    add     rsp, 28h
+    ret
+wakeUp ENDP
+
+
+; ----------------------------------------------------------------------------
+; keepAwake - decide whether the headphones should stay awake
+;
+; They should during a round, and while the player holds the box. Otherwise let
+; them sleep, because playing for ever, even silence, would empty their battery
+; and keep the PC from going to sleep.
+;
+; Inputs:  ecx = steps that passed since the last time
+; Output:  awakeLeft
+; Changes: rax, rcx, rdx, r8 to r11, xmm0 to xmm5, flags
+; ----------------------------------------------------------------------------
+keepAwake PROC FRAME
+    sub     rsp, 28h
+    .allocstack 28h
+    .endprolog
+    mov     eax, gameState
+    or      eax, boxHeld
+    jnz     busy
+    sub     awakeLeft, ecx
+    jg      done
+    mov     awakeLeft, 0
+    xor     ecx, ecx
+    call    stopSound
+    jmp     done
+busy:
+    call    wakeUp
+done:
+    add     rsp, 28h
+    ret
+keepAwake ENDP
+
+
+; ----------------------------------------------------------------------------
 ; playSound - start a sound, and do not wait for it
 ;
-; Windows plays one sound at a time for each program, and a new one cuts off the
-; old one. That must not happen to a victory tune because of a footstep. So the
-; numbers in pet.inc go from unimportant to important. A sound may cut off one
-; that is not more important, and otherwise gives way if something is playing.
+; Sounds may overlap, with two exceptions. Two tunes at once are a mess, so a
+; new tune ends the old one. And a raccoon that has landed stops squeaking.
 ;
 ; Inputs:  ecx = one of the sounds in pet.inc, or 0 for none
-; Output:  lastSound
+; Output:  none
 ; Changes: rax, rcx, rdx, r8 to r11, xmm0 to xmm5, flags
 ; ----------------------------------------------------------------------------
 playSound PROC FRAME
     push    rbx
     .pushreg rbx
-    sub     rsp, 20h
-    .allocstack 20h
+    push    rsi
+    .pushreg rsi
+    sub     rsp, 28h
+    .allocstack 28h
     .endprolog
 
     mov     ebx, ecx                    ; ebx = the sound
@@ -273,29 +553,36 @@ playSound PROC FRAME
     cmp     soundOff, 0
     jne     done
 
-    mov     r8d, SND_ASYNC or SND_NODEFAULT
-    cmp     ecx, lastSound
-    jge     mayCutOff
-    or      r8d, SND_NOSTOP
-mayCutOff:
-    lea     rdx, waves
-    mov     eax, [rdx + rcx * 4]
-    lea     rdx, __ImageBase            ; whose recordings: our own
-    test    eax, eax
-    jz      recorded
-    or      r8d, SND_MEMORY
-    add     rax, rdx                    ; here is a sound, in memory
-    jmp     play
-recorded:
-    or      r8d, SND_RESOURCE
-    mov     eax, ebx                    ; look for the one with this number
-play:
-    WINCALL PlaySoundA, rax, rdx, r8
-    test    eax, eax
-    jz      done                        ; it gave way, or this PC has no sound
-    mov     lastSound, ebx
+    ; Were there no loudspeakers last time? A new round is a good moment to look
+    ; again.
+    cmp     ebx, SOUND_PLAY
+    jne     connected
+    cmp     voices.device, 0
+    jne     connected
+    call    openSounds
+connected:
+    call    wakeUp
+
+    cmp     ebx, SOUND_LAND
+    jne     stillFalling
+    mov     ecx, SOUND_FALL
+    call    stopSound
+stillFalling:
+    mov     esi, SOUND_GRAB             ; the tunes have the highest numbers
+    cmp     ebx, esi
+    jb      noTune
+nextTune:
+    mov     ecx, esi
+    call    stopSound
+    inc     esi
+    cmp     esi, SOUND_PLAY
+    jbe     nextTune
+noTune:
+    mov     ecx, ebx
+    call    startSound
 done:
-    add     rsp, 20h
+    add     rsp, 28h
+    pop     rsi
     pop     rbx
     ret
 playSound ENDP
@@ -309,18 +596,26 @@ playSound ENDP
 ; Changes: rax, rcx, rdx, r8 to r11, xmm0 to xmm5, flags
 ; ----------------------------------------------------------------------------
 switchSound PROC FRAME
-    sub     rsp, 28h
-    .allocstack 28h
+    push    rbx
+    .pushreg rbx
+    sub     rsp, 20h
+    .allocstack 20h
     .endprolog
     xor     soundOff, 1
     jz      isOn
-    WINCALL PlaySoundA, 0, 0, 0         ; stop whatever is playing
+    mov     ebx, SOUNDS - 1             ; stop whatever is playing
+nextOne:
+    mov     ecx, ebx
+    call    stopSound
+    dec     ebx
+    jns     nextOne
     jmp     done
 isOn:
     mov     ecx, SOUND_GRAB             ; so that you hear that you can hear it
     call    playSound
 done:
-    add     rsp, 28h
+    add     rsp, 20h
+    pop     rbx
     ret
 switchSound ENDP
 

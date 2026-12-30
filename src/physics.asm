@@ -21,6 +21,7 @@ EXTERN boredLeft:DWORD                  ; in game.asm
 EXTERN gameState:DWORD
 EXTERN updateGame:PROC
 EXTERN walkPet:PROC
+EXTERN keepAwake:PROC                   ; in sound.asm
 EXTERN showActor:PROC                   ; in window.asm
 EXTERN findEntry:PROC                   ; in world.asm
 EXTERN findSurface:PROC
@@ -558,6 +559,8 @@ boxDone:
     call    think
     mov     ecx, ebx
     call    updateGame
+    mov     ecx, edi
+    call    keepAwake
     WINCALL showActor, ADDR pet
 
 sleepAgain:

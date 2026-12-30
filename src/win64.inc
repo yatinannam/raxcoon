@@ -52,11 +52,9 @@ TPM_NONOTIFY        EQU 80h             ; no messages about it, please
 TPM_RETURNCMD       EQU 100h            ; just return what was picked
 
 ; ---- Sound -----------------------------------------------------------------
-SND_ASYNC           EQU 1               ; start it, and do not wait for the end
-SND_NODEFAULT       EQU 2               ; if it is missing, no beep instead
-SND_MEMORY          EQU 4               ; we give the address of the sound
-SND_NOSTOP          EQU 10h             ; give way to a sound that is playing
-SND_RESOURCE        EQU 40004h          ; we give the number of a resource
+WAVE_MAPPER         EQU -1              ; whatever the player listens with now
+WHDR_LOOP           EQU 4 or 8          ; the first and the last part of a loop
+WHDR_INQUEUE        EQU 10h             ; Windows is playing it, or about to
 
 ; ---- Waiting ---------------------------------------------------------------
 SMTO_NORMAL         EQU 0               ; wait for the answer, up to the limit
@@ -197,6 +195,7 @@ EXTERN DispatchMessageA:PROC
 EXTERN DwmGetWindowAttribute:PROC
 EXTERN EnumWindows:PROC
 EXTERN ExitProcess:PROC
+EXTERN FindResourceA:PROC
 EXTERN GetCursorPos:PROC
 EXTERN GetLastError:PROC
 EXTERN GetModuleHandleA:PROC
@@ -204,10 +203,17 @@ EXTERN GetMonitorInfoA:PROC
 EXTERN GetWindowInfo:PROC
 EXTERN LoadCursorA:PROC
 EXTERN LoadIconA:PROC
+EXTERN LoadResource:PROC
+EXTERN LockResource:PROC
 EXTERN MonitorFromWindow:PROC
 EXTERN MsgWaitForMultipleObjectsEx:PROC
 EXTERN PeekMessageA:PROC
-EXTERNDEF PlaySoundA:PROC               ; like EXTERN, but the self-test may bring its own
+; Like EXTERN, but the self-test may bring its own.
+EXTERNDEF waveOutClose:PROC
+EXTERNDEF waveOutOpen:PROC
+EXTERNDEF waveOutPrepareHeader:PROC
+EXTERNDEF waveOutReset:PROC
+EXTERNDEF waveOutWrite:PROC
 EXTERN PostMessageA:PROC
 EXTERN PostQuitMessage:PROC
 EXTERN QueryPerformanceCounter:PROC
@@ -265,13 +271,13 @@ WINCALL MACRO function:REQ, args:VARARG
     FOR arg, <args>
         argIndex = argIndex + 1
         IF argIndex EQ 1
-            LOADARG rcx, <arg>
+            LOADARG rcx, ecx, <arg>
         ELSEIF argIndex EQ 2
-            LOADARG rdx, <arg>
+            LOADARG rdx, edx, <arg>
         ELSEIF argIndex EQ 3
-            LOADARG r8, <arg>
+            LOADARG r8, r8d, <arg>
         ELSEIF argIndex EQ 4
-            LOADARG r9, <arg>
+            LOADARG r9, r9d, <arg>
         ELSE
             mov     qword ptr [rsp + (argIndex - 1) * 8], arg
         ENDIF
@@ -292,15 +298,17 @@ ENDM
 
 
 ; ----------------------------------------------------------------------------
-; LOADARG register, value
+; LOADARG register, lower, value
 ;
 ; Helper for WINCALL. Picks the right instruction for one argument:
 ;   ADDR name   lea, which computes an address without reading memory
 ;   0           xor, the shortest way to make a register zero
+;   a number    mov to the lower half, which clears the upper half, too. It is
+;               one or two bytes shorter, and there are more than a hundred
 ;   the rest    mov
 ; ----------------------------------------------------------------------------
-LOADARG MACRO register:REQ, value:REQ
-    LOCAL addrAt, target
+LOADARG MACRO register:REQ, lower:REQ, value:REQ
+    LOCAL addrAt, target, isNumber
 
     addrAt INSTR <value>, <ADDR >
     IF addrAt EQ 1
@@ -310,7 +318,17 @@ LOADARG MACRO register:REQ, value:REQ
         IFIDN <value>, <0>
             xor     register, register
         ELSE
-            mov     register, value
+            isNumber = 0
+            IF (OPATTR(value)) EQ 24h   ; MASM's word for "nothing but a number"
+                IF (value) GT 0         ; a negative one needs the upper half
+                    isNumber = 1
+                ENDIF
+            ENDIF
+            IF isNumber
+                mov     lower, value
+            ELSE
+                mov     register, value
+            ENDIF
         ENDIF
     ENDIF
 ENDM

@@ -41,9 +41,11 @@ EXTERN screenInfo:MONITORINFO
 EXTERN drawSprite:PROC                  ; in sprites.asm
 EXTERN palette:DWORD
 EXTERN spriteBlink:BYTE
-EXTERN flopWave:BYTE                    ; in sound.asm
-EXTERN lastSound:DWORD
+EXTERN awakeLeft:DWORD                  ; in sound.asm
+EXTERN flopWave:BYTE
+EXTERN keepAwake:PROC
 EXTERN makeSounds:PROC
+EXTERN openSounds:PROC
 EXTERN otherStepWave:BYTE
 EXTERN playSound:PROC
 EXTERN soundOff:DWORD
@@ -101,6 +103,12 @@ THINK_FOR MACRO count
     call    think
 ENDM
 
+; Is this sound playing? 0 is the silence. Answers 1 or 0 in eax.
+ISPLAYING MACRO sound
+    mov     ecx, sound
+    call    hasConnectionPlaying
+ENDM
+
 .const
 
 ; A sprite with colour 1 in its first pixel, colour 2 in its last, and 1022
@@ -112,11 +120,14 @@ testSprite      DB 10h, 63 DUP (0Fh), 0Dh, 20h
 picture         DWORD PET_SIZE * PET_SIZE DUP (?)
 afterPicture    DWORD ?                 ; must not be touched
 
-; What PlaySoundA, at the end of this file, heard last.
+; What the loudspeakers at the end of this file noticed. They note only sounds
+; here, and not the silence.
 ALIGN 8
-heard           QWORD ?                 ; a sound, by number or by address
-heardHow        DWORD ?                 ; the flags
-heardCount      DWORD ?                 ; how often it was called
+soundsNow         QWORD 64 DUP (?)        ; the header each connection plays, or 0
+connections     DWORD ?                 ; how many were ever opened
+heard           DWORD ?                 ; the sound that started last
+heardCount      DWORD ?                 ; how many started
+broken          DWORD ?                 ; how many more times to fail
 
 .code
 
@@ -549,6 +560,7 @@ nextPicture:
     ; 83 to 85: the home-made sounds are proper .wav files, neither silent nor
     ; too loud, and they have died away at the end.
     call    makeSounds
+    call    openSounds
     WINCALL isProper, ADDR stepWave
     EXPECT  83, eax, 1
     WINCALL isProper, ADDR otherStepWave
@@ -577,29 +589,41 @@ stillInTheAir:
     jnz     stillInTheAir
     EXPECT  88, heardCount, 1
 
-    ; 89 and 90: the flop is one of ours, and it cuts off the squeak.
+    ; 89 and 90: then comes the flop, and it stops the squeak.
     mov     pet.resting, 1
     THINK_FOR 1
-    lea     rax, flopWave
-    EXPECT  89, heard, rax
-    EXPECT  90, heardHow, SND_ASYNC or SND_NODEFAULT or SND_MEMORY
+    EXPECT  89, heard, SOUND_LAND
+    ISPLAYING SOUND_FALL
+    EXPECT  90, eax, 0
 
-    ; 91 and 92: nobody steps on a victory tune.
+    ; 91 and 92: a step does not disturb a tune, but the next tune ends it.
     mov     ecx, SOUND_YAY
     call    playSound
-    EXPECT  91, heardHow, SND_ASYNC or SND_NODEFAULT or SND_RESOURCE
     mov     ecx, SOUND_STEP2
     call    playSound
-    EXPECT  92, heardHow, SND_ASYNC or SND_NODEFAULT or SND_MEMORY or SND_NOSTOP
+    ISPLAYING SOUND_YAY
+    EXPECT  91, eax, 1
+    mov     ecx, SOUND_PLAY
+    call    playSound
+    ISPLAYING SOUND_YAY
+    EXPECT  92, eax, 0
 
-    ; 93 to 95: with the sound off, something playing is stopped, and nothing
-    ; else starts. Switched on again, it plays something.
+    ; 93 to 95: with the sound off, everything stops, even the silence, and
+    ; nothing else starts. Switched on again, it plays something.
     mov     heardCount, 0
     call    switchSound
-    EXPECT  93, heard, 0
+    xor     eax, eax
+    mov     ecx, LENGTHOF soundsNow
+    lea     rdx, soundsNow
+anythingLeft:
+    or      rax, [rdx]
+    add     rdx, 8
+    dec     ecx
+    jnz     anythingLeft
+    EXPECT  93, rax, 0
     mov     ecx, SOUND_YAY
     call    playSound
-    EXPECT  94, heardCount, 1
+    EXPECT  94, heardCount, 0
     call    switchSound
     EXPECT  95, heard, SOUND_GRAB
 
@@ -663,6 +687,51 @@ stillHeld:
     call    dropAllTheWay
     EXPECT  103, heardCount, 1
 
+    ; 104 to 106: silence keeps the headphones awake for ten seconds after a
+    ; sound, and then lets them sleep.
+    mov     gameState, NO_ROUND
+    mov     ecx, SOUND_BOX
+    call    playSound
+    mov     ecx, 599
+    call    keepAwake
+    ISPLAYING 0
+    EXPECT  104, eax, 1
+    mov     ecx, 1
+    call    keepAwake
+    ISPLAYING 0
+    EXPECT  105, eax, 0
+    EXPECT  106, awakeLeft, 0
+
+    ; 107: during a round they never sleep, however quiet it gets.
+    mov     gameState, PLAYING
+    mov     ecx, 36000
+    call    keepAwake
+    mov     ecx, 36000
+    call    keepAwake
+    ISPLAYING 0
+    EXPECT  107, eax, 1
+
+    ; 108 and 109: when a connection breaks, it makes new ones, and the sound
+    ; plays all the same.
+    mov     heardCount, 0
+    mov     broken, 1
+    mov     ecx, SOUND_GRAB
+    call    playSound
+    EXPECT  108, connections, 2 * (SOUND_PLAY + 1)
+    EXPECT  109, heardCount, 1
+
+    ; 110 and 111: if that does not help either, it gives up on this sound, and
+    ; does not try again and again.
+    mov     ecx, 1
+    call    keepAwake                   ; the new connection of the silence, too
+    mov     broken, 2
+    mov     ecx, SOUND_GRAB
+    call    playSound
+    mov     ecx, SOUND_GRAB
+    call    playSound
+    EXPECT  110, connections, 3 * (SOUND_PLAY + 1)
+    EXPECT  111, heardCount, 1
+
     WINCALL ExitProcess, 0
 blinkedTooEarly:
     WINCALL ExitProcess, 74
@@ -702,7 +771,7 @@ live ENDP
 ;
 ; Inputs:  box
 ; Output:  box
-; Changes: rax, rcx, rdx, r8 to r11, flags, heard, heardHow, heardCount
+; Changes: rax, rcx, rdx, r8 to r11, flags, heard, heardCount
 ; ----------------------------------------------------------------------------
 dropAllTheWay PROC FRAME
     push    rbx
@@ -746,22 +815,89 @@ nothing:
 touchesGround ENDP
 
 ; ----------------------------------------------------------------------------
-; PlaySoundA - takes the place of the one in Windows, and only listens
+; Our own loudspeakers. They take the place of the ones in Windows, and make no
+; noise.
 ;
-; The linker looks here first, so the real one never gets a chance. Otherwise
+; The linker looks here first, so the real ones never get a chance. Otherwise
 ; the self-test would play a thousand rounds out loud.
 ;
-; Inputs:  rcx = the sound, r8d = flags
-; Output:  eax = 1, as if it were playing now
-; Changes: heard, heardHow, heardCount, flags
+; The sounds get connected in the order of their numbers. So connection 1 is
+; sound 0, the silence. After connecting again, the numbers go on from there.
 ; ----------------------------------------------------------------------------
-PlaySoundA PROC
-    mov     heard, rcx
-    mov     heardHow, r8d
-    inc     heardCount
-    mov     eax, 1
+waveOutOpen PROC
+    inc     connections
+    mov     eax, connections
+    mov     [rcx], rax
+    xor     eax, eax                    ; 0 means that it worked
     ret
-PlaySoundA ENDP
+waveOutOpen ENDP
+
+waveOutPrepareHeader PROC
+    xor     eax, eax
+    ret
+waveOutPrepareHeader ENDP
+
+waveOutClose PROC
+    xor     eax, eax
+    ret
+waveOutClose ENDP
+
+; Inputs:  rcx = the connection, rdx = address of a WAVEHDR
+; Changes: rax, rcx, rdx, r8, flags, soundsNow, heard, heardCount, broken
+waveOutWrite PROC
+    cmp     broken, 0
+    je      works
+    dec     broken
+    mov     eax, 6                      ; "there is no driver"
+    ret
+works:
+    or      dword ptr [rdx + 24], WHDR_INQUEUE
+    lea     r8, soundsNow
+    mov     [r8 + rcx * 8], rdx
+    lea     eax, [rcx - 1]
+    xor     edx, edx
+    mov     ecx, SOUND_PLAY + 1
+    div     ecx                         ; edx = the remainder: the sound
+    test    edx, edx
+    jz      onlySilence
+    mov     heard, edx
+    inc     heardCount
+onlySilence:
+    xor     eax, eax
+    ret
+waveOutWrite ENDP
+
+; Inputs:  rcx = the connection
+; Changes: rax, r8, flags, soundsNow
+waveOutReset PROC
+    lea     r8, soundsNow
+    mov     rax, [r8 + rcx * 8]
+    test    rax, rax
+    jz      quietAlready
+    and     dword ptr [rax + 24], NOT WHDR_INQUEUE
+    mov     qword ptr [r8 + rcx * 8], 0
+quietAlready:
+    xor     eax, eax
+    ret
+waveOutReset ENDP
+
+; Inputs:  ecx = a sound, or 0 for the silence
+; Output:  eax = 1 if one of its connections is playing, otherwise 0
+; Changes: rcx, rdx, flags
+hasConnectionPlaying PROC
+    lea     rdx, soundsNow
+    xor     eax, eax
+    inc     ecx                         ; the first of its connections
+nextConnection:
+    cmp     qword ptr [rdx + rcx * 8], 0
+    je      notThisOne
+    mov     eax, 1
+notThisOne:
+    add     ecx, SOUND_PLAY + 1
+    cmp     ecx, LENGTHOF soundsNow
+    jb      nextConnection
+    ret
+hasConnectionPlaying ENDP
 
 ; ----------------------------------------------------------------------------
 ; isProper - is this a proper home-made sound?
