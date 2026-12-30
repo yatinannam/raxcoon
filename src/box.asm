@@ -12,9 +12,13 @@ EXTERN floorY:DWORD                     ; in physics.asm
 EXTERN keepOnScreen:PROC
 EXTERN pet:ACTOR
 EXTERN screenInfo:MONITORINFO
+EXTERN updateActor:PROC
 EXTERN now:QWORD                        ; in clock.asm
 EXTERN ticksPerSecond:QWORD
-EXTERN gameState:DWORD                  ; in game.asm
+EXTERN boredLeft:DWORD                  ; in game.asm
+EXTERN gameState:DWORD
+EXTERN hasSnack:DWORD
+EXTERN playSound:PROC                   ; in sound.asm
 EXTERN createActor:PROC                 ; in window.asm
 EXTERN showActor:PROC
 EXTERN spriteBox:BYTE                   ; in sprites.asm
@@ -22,7 +26,8 @@ EXTERN windowsOpen:DWORD                ; in world.asm
 
 BOX_DISTANCE    EQU 160                 ; how far from the raccoon it drops
 BOX_PATIENCE    EQU 5                   ; seconds before an unneeded box leaves
-CARRY_SPEED     EQU 8                   ; pixels per step with a raccoon on it
+CARRY_SPEED     EQU 40                  ; pixels per step with a raccoon on it
+THUMP_SPEED     EQU 3 SHL PIXEL_SHIFT   ; falling slower than this, it lands softly
 
 .const
 
@@ -182,8 +187,8 @@ hideBox ENDP
 ; carryBox - bring the box to the mouse pointer while the player holds it
 ;
 ; An empty box is light and goes wherever the mouse goes. With a raccoon on it,
-; it is heavy and lags behind. Without that, a round would take three seconds:
-; box to raccoon, raccoon to snack, raccoon to bin.
+; there is a speed limit, or the raccoon would slip off. It is high enough that a
+; hand hardly ever reaches it. It used to be 8, and that felt like mud.
 ;
 ; Inputs:  ecx = steps taken
 ; Output:  none
@@ -197,6 +202,17 @@ carryBox PROC FRAME
     .endprolog
 
     imul    ebx, ecx, CARRY_SPEED       ; ebx = how far it can go at most
+    mov     eax, MAX_RIDE               ; many steps at once, after a hiccup, must
+    cmp     ebx, eax                    ; not throw the raccoon off either
+    cmovg   ebx, eax
+
+    ; YOUR TURN
+    ; A doughnut is heavy. Make the box slower while the raccoon carries one.
+    ;   1. Compare hasSnack with 0. If they are equal, jump to a new label just
+    ;      after this comment.
+    ;   2. If not, divide ebx by 4. Shifting it right with "shr" by 2 does that.
+    ; The box was this slow all the time once. A player hated it. Do you?
+
     mov     rax, box.window
     cmp     pet.standingOn, rax
     je      heavy
@@ -239,6 +255,39 @@ carryBox ENDP
 
 
 ; ----------------------------------------------------------------------------
+; dropBox - let the box fall or rest, now that nobody holds it
+;
+; Inputs:  edx = how many steps to take
+;          r8d = 1 if the list of windows was made just now, otherwise 0
+; Output:  none
+; Changes: rax, rcx, rdx, r8 to r11, xmm0 to xmm5, flags, box
+; ----------------------------------------------------------------------------
+dropBox PROC FRAME
+    push    rbx
+    .pushreg rbx
+    sub     rsp, 20h
+    .allocstack 20h
+    .endprolog
+
+    ; Landing sets the speed to 0, so look at it before. A box that was put down
+    ; gently has none, and that is why it lands in silence.
+    mov     ebx, box.speed
+    lea     rcx, box
+    call    updateActor
+    cmp     ebx, THUMP_SPEED
+    jl      quiet
+    cmp     box.resting, 0
+    je      quiet                       ; still in the air
+    mov     ecx, SOUND_BOX
+    call    playSound
+quiet:
+    add     rsp, 20h
+    pop     rbx
+    ret
+dropBox ENDP
+
+
+; ----------------------------------------------------------------------------
 ; moveToward - go from one number toward another, but only so far
 ;
 ; Inputs:  ecx = where we are, edx = where we want to be
@@ -267,7 +316,7 @@ moveToward ENDP
 ;
 ; Inputs:  rcx = window handle, edx = message, r8 = wParam, r9 = lParam
 ; Output:  rax = the answer, usually 0 for a message we handled
-; Changes: rcx, rdx, r8 to r11, xmm0 to xmm5, flags, box
+; Changes: rcx, rdx, r8 to r11, xmm0 to xmm5, flags, box, boredLeft
 ; ----------------------------------------------------------------------------
 boxProc PROC FRAME
     sub     rsp, 28h
@@ -303,6 +352,7 @@ grabbed:
     sar     r9d, 16
     mov     grabY, r9d
     mov     boxHeld, 1
+    mov     boredLeft, 0                ; when someone offers it, any box is new
 
     ; "Capture" keeps the mouse messages coming even when a fast hand leaves
     ; the box behind. Without it, letting go outside the box would be missed.

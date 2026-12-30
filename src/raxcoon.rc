@@ -6,11 +6,12 @@
 // from is written down in docs/sound.md.
 3  WAVE "../sounds/nap.wav"
 4  WAVE "../sounds/fall.wav"
-6  WAVE "../sounds/hop.wav"
-7  WAVE "../sounds/grab.wav"
-8  WAVE "../sounds/yay.wav"
-9  WAVE "../sounds/aww.wav"
-10 WAVE "../sounds/play.wav"
+5  WAVE "../sounds/box.wav"
+7  WAVE "../sounds/hop.wav"
+8  WAVE "../sounds/grab.wav"
+9  WAVE "../sounds/yay.wav"
+10 WAVE "../sounds/aww.wav"
+11 WAVE "../sounds/play.wav"
 
 // What Windows shows about the .exe: in the volume mixer, and in its properties
 // under Details. Someone who only has the .exe finds the credit there.

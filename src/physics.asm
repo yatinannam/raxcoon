@@ -8,6 +8,7 @@ INCLUDE pet.inc
 EXTERN box:ACTOR                        ; in box.asm
 EXTERN boxHeld:DWORD
 EXTERN carryBox:PROC
+EXTERN dropBox:PROC
 EXTERN tidyBox:PROC
 EXTERN filmLeft:DWORD                   ; in brain.asm
 EXTERN startFilm:PROC
@@ -33,13 +34,16 @@ EXTERN scanWindows:PROC
 ; 16 bits, which is PIXEL_SHIFT, and dividing is shifting right.
 GRAVITY         EQU 0A000h              ; 0.625 pixels per step, gained every step
 
-MAX_RIDE        EQU 100                 ; pixels per step before it falls off
 START_LEFT      EQU 200                 ; pixels from the left of the main screen
 
 ; How many steps may pass before we look for windows again.
 SCAN_ON_WINDOW  EQU 6                   ; standing on one: 10 times per second
 SCAN_ON_FLOOR   EQU 30                  ; on the floor there is no hurry
 WAKE_ON_FLOOR   EQU 60
+
+; Nobody drags a box along the taskbar without lifting it a little. So its bottom
+; may be this many pixels above the feet, and the raccoon still steps on.
+STEP_UP         EQU 32
 
 .data?
 
@@ -274,6 +278,7 @@ hopOnBox PROC FRAME
     add     ecx, PET_SIZE
     cmp     ecx, under.top
     jle     done
+    sub     ecx, STEP_UP
     cmp     ecx, under.bottom
     jg      done
 
@@ -539,7 +544,9 @@ looked:
 boxIsFree:
     cmp     box.here, 0
     je      boxDone
-    WINCALL updateActor, ADDR box, rbx, rsi
+    mov     edx, ebx
+    mov     r8d, esi
+    call    dropBox
 showBox:
     WINCALL showActor, ADDR box
 boxDone:

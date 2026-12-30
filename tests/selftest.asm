@@ -10,6 +10,9 @@ INCLUDE win64.inc
 INCLUDE pet.inc
 
 EXTERN box:ACTOR                        ; in box.asm
+EXTERN boxHeld:DWORD
+EXTERN boxProc:PROC
+EXTERN dropBox:PROC
 EXTERN moveToward:PROC
 EXTERN headDrop:DWORD                   ; in brain.asm
 EXTERN nowShowing:QWORD
@@ -371,8 +374,8 @@ start PROC FRAME
     call    follow
     EXPECT  52, pet.resting, 0
 
-    ; 53 to 55: it sits on the box for two seconds, then leaves, and does not
-    ; want the box again right away.
+    ; 53 to 55: it sits on a box that nobody holds for two seconds, then leaves,
+    ; and does not want the box again right away.
     call    startRound
     PLACE   500, 0, 500
     mov     pet.resting, 1
@@ -614,6 +617,52 @@ untilAsleep:
     EXPECT  96, heardCount, 1
     EXPECT  97, heard, SOUND_NAP
 
+    ; ---- What a player asked for ----
+
+    ; 98 and 99: it stays on the box for as long as someone holds it. The two
+    ; seconds start when they let go.
+    call    startRound
+    PLACE   500, 0, 500
+    mov     pet.resting, 1
+    mov     pet.standingOn, OUR_BOX
+    mov     boxHeld, 1
+    mov     ebx, 600
+stillHeld:
+    mov     ecx, 1
+    call    live
+    dec     ebx
+    jnz     stillHeld
+    EXPECT  98, petState, IS_SITTING
+    mov     boxHeld, 0
+    mov     ecx, 119
+    call    live
+    mov     ecx, 1
+    call    live
+    mov     ecx, 1
+    call    live
+    EXPECT  99, petState, IS_WALKING
+
+    ; 100: taking hold of the box makes it interesting again.
+    WINCALL boxProc, 0, WM_LBUTTONDOWN, 0, 0
+    EXPECT  100, boredLeft, 0
+    mov     boxHeld, 0
+
+    ; 101 and 102: a box that falls makes one noise, when it lands.
+    mov     heardCount, 0
+    mov     box.standingOn, 0
+    mov     box.resting, 0
+    mov     box.speed, 0
+    mov     box.y, 300 * PIXEL
+    call    dropAllTheWay
+    EXPECT  101, heardCount, 1
+    EXPECT  102, heard, SOUND_BOX
+
+    ; 103: a box that is put down gently makes none.
+    mov     box.resting, 0
+    mov     box.y, 498 * PIXEL
+    call    dropAllTheWay
+    EXPECT  103, heardCount, 1
+
     WINCALL ExitProcess, 0
 blinkedTooEarly:
     WINCALL ExitProcess, 74
@@ -647,6 +696,31 @@ live PROC FRAME
     pop     rbx
     ret
 live ENDP
+
+; ----------------------------------------------------------------------------
+; dropAllTheWay - let the box fall until it lies still, and a little longer
+;
+; Inputs:  box
+; Output:  box
+; Changes: rax, rcx, rdx, r8 to r11, flags, heard, heardHow, heardCount
+; ----------------------------------------------------------------------------
+dropAllTheWay PROC FRAME
+    push    rbx
+    .pushreg rbx
+    sub     rsp, 20h
+    .allocstack 20h
+    .endprolog
+    mov     ebx, 100
+oneMore:
+    mov     edx, 1
+    xor     r8d, r8d
+    call    dropBox
+    dec     ebx
+    jnz     oneMore
+    add     rsp, 20h
+    pop     rbx
+    ret
+dropAllTheWay ENDP
 
 ; ----------------------------------------------------------------------------
 ; touchesGround - is there anything in the lowest row of the picture?

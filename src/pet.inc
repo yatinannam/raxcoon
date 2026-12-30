@@ -6,6 +6,7 @@ SPRITE_SIZE     EQU 32                  ; width and height as drawn, in pixels
 PET_SIZE        EQU SPRITE_SIZE * 2     ; and on the screen
 BOX_TOP         EQU 12 * 2              ; the box starts this far down its picture
 PIXEL_SHIFT     EQU 16                  ; fixed point, see physics.asm
+MAX_RIDE        EQU 100                 ; pull a window away faster, and it falls off
 
 ; What gameState can be.
 NO_ROUND        EQU 0
@@ -26,12 +27,13 @@ SOUND_STEP1     EQU 1
 SOUND_STEP2     EQU 2
 SOUND_NAP       EQU 3
 SOUND_FALL      EQU 4
-SOUND_LAND      EQU 5
-SOUND_HOP       EQU 6
-SOUND_GRAB      EQU 7
-SOUND_YAY       EQU 8
-SOUND_AWW       EQU 9
-SOUND_PLAY      EQU 10
+SOUND_BOX       EQU 5
+SOUND_LAND      EQU 6
+SOUND_HOP       EQU 7
+SOUND_GRAB      EQU 8
+SOUND_YAY       EQU 9
+SOUND_AWW       EQU 10
+SOUND_PLAY      EQU 11
 
 ; One picture of a film. See brain.asm.
 SHOT STRUCT

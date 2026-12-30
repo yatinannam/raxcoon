@@ -9,6 +9,7 @@ INCLUDE win64.inc
 INCLUDE pet.inc
 
 EXTERN box:ACTOR                        ; in box.asm
+EXTERN boxHeld:DWORD
 EXTERN bringBox:PROC
 EXTERN headDrop:DWORD                   ; in brain.asm
 EXTERN petState:DWORD
@@ -28,7 +29,7 @@ EXTERN showActor:PROC
 ROUND_STEPS     EQU 60 * 60             ; a round lasts a minute
 RESULT_STEPS    EQU 4 * 60              ; how long the sign says YAY or AWW
 SIT_STEPS       EQU 2 * 60              ; how long a raccoon sits on a box
-BORED_STEPS     EQU 3 * 60              ; before it wants a box again
+BORED_STEPS     EQU 3 * 60              ; before it wants a box again by itself
 WALK_SPEED      EQU 2                   ; pixels per step
 REACH           EQU 40                  ; pixels. Closer than this is touching
 BIN_MARGIN      EQU 32                  ; from the bin to the side of the screen
@@ -212,9 +213,15 @@ walkPet PROC FRAME
     jne     done                        ; between rounds, it has all the time
 
     ; It is a box. It has to sit on it for a while. This is what makes the box
-    ; an elevator: the player has two seconds before the raccoon walks off.
+    ; an elevator: it stays for as long as the player holds the box, and two
+    ; seconds longer.
     cmp     petState, IS_SITTING
+    jne     notSitting
+    cmp     boxHeld, 0
     je      sitting
+    mov     sitLeft, SIT_STEPS
+    jmp     done
+notSitting:
     mov     sitLeft, SIT_STEPS
     sub     boredLeft, ecx
     jns     maybeWalk

@@ -88,6 +88,7 @@ waves           DD 0                    ; there is no sound 0
                 DD IMAGEREL otherStepWave
                 DD 0                    ; SOUND_NAP
                 DD 0                    ; SOUND_FALL
+                DD 0                    ; SOUND_BOX
                 DD IMAGEREL flopWave    ; SOUND_LAND
                 DD 0                    ; SOUND_HOP
                 DD 0                    ; SOUND_GRAB

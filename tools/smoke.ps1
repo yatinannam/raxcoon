@@ -389,7 +389,7 @@ function Start-Pet($Path) {
 # ---- Listening ----
 
 # The numbers in src\pet.inc.
-$recordings = @{ 3 = 'nap'; 4 = 'fall'; 6 = 'hop'; 7 = 'grab'; 8 = 'yay'; 9 = 'aww'; 10 = 'play' }
+$recordings = @{ 3 = 'nap'; 4 = 'fall'; 5 = 'box'; 7 = 'hop'; 8 = 'grab'; 9 = 'yay'; 10 = 'aww'; 11 = 'play' }
 
 # These machines have no loudspeakers. So build.ps1 -Test makes another raccoon,
 # with a winmm.dll that writes down what it should play. See tests\ears.asm.
