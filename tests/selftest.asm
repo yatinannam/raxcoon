@@ -138,6 +138,8 @@ start PROC FRAME
 
     mov     screenInfo.workRight, 1000
     mov     screenInfo.workBottom, 700
+    call    makeSounds                  ; before anything else, as in main.asm
+    call    openSounds
 
     ; ---- Falling to the floor, with no windows ----
 
@@ -559,8 +561,6 @@ nextPicture:
 
     ; 83 to 85: the home-made sounds are proper .wav files, neither silent nor
     ; too loud, and they have died away at the end.
-    call    makeSounds
-    call    openSounds
     WINCALL isProper, ADDR stepWave
     EXPECT  83, eax, 1
     WINCALL isProper, ADDR otherStepWave
@@ -852,6 +852,8 @@ waveOutWrite PROC
     ret
 works:
     or      dword ptr [rdx + 24], WHDR_INQUEUE
+    cmp     ecx, LENGTHOF soundsNow
+    jae     tooMany
     lea     r8, soundsNow
     mov     [r8 + rcx * 8], rdx
     lea     eax, [rcx - 1]
@@ -865,6 +867,10 @@ works:
 onlySilence:
     xor     eax, eax
     ret
+tooMany:
+    sub     rsp, 28h
+    WINCALL ExitProcess, 112            ; 112: it connects over and over again
+    int     3
 waveOutWrite ENDP
 
 ; Inputs:  rcx = the connection
