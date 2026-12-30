@@ -681,6 +681,12 @@ function Test-Gravity($Path) {
         $gravity = [Math]::Round(2 * $slope * $slope)
         $rate = [Math]::Round(($points.Count - 1) / ($points[-1][0] - $points[0][0]), 1)
         Write-Host "Falls   gaining $gravity pixels per second every second (wanted 2250), in $rate moves per second"
+        # If it was wrong, was it wrong all the time, or did something hold it up?
+        $pauses = @(for ($i = 1; $i -lt $points.Count; $i++) {
+            $pause = 1000 * ($points[$i][0] - $points[$i - 1][0])
+            if ($pause -gt 40) { '{0:N0} ms at {1:N0} pixels' -f $pause, ($points[$i - 1][1] * $points[$i - 1][1]) }
+        })
+        Write-Host "Pauses  $(if ($pauses) { $pauses -join ', ' } else { 'none' })"
         Assert ([Math]::Abs($gravity - 2250) -le 2250 * 0.05) 'It does not fall at the right speed.'
         Assert ($rate -ge 50) 'It moves in too few steps to look smooth.'
         Write-Host 'Lands   exactly on the taskbar, and then lies perfectly still'
