@@ -813,6 +813,25 @@ function Move-Mouse($FromX, $FromY, $ToX, $ToY, $Steps) {
     Wait-Briefly 200
 }
 
+function Test-OnBox { (Get-PetRect).Bottom -eq (Get-BoxRect).Top + 24 }
+
+# Takes the box and pushes it into the raccoon, a little above the floor, because
+# no hand is steady enough to drag it along the taskbar. Keeps holding it.
+function Push-Box($Seconds) {
+    $box = Get-BoxRect
+    $null = [Native]::SetCursorPos($box.Left + 32, $box.Top + 49)
+    Wait-Briefly 50
+    [Native]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
+    Wait-Briefly 50
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    while ($clock.Elapsed.TotalSeconds -lt $Seconds) {
+        $null = [Native]::SetCursorPos((Get-PetRect).Left + 32, (Get-Floor) - 64 - 10 + 49)
+        Start-Sleep -Milliseconds 10
+        if (Test-OnBox) { return $true }
+    }
+    $false
+}
+
 function Test-Box($Path) {
     Clear-Desktop
     $floor = Get-Floor
@@ -849,15 +868,18 @@ function Test-Box($Path) {
         Assert ((Get-BoxRect).Bottom -eq $floor - 200) "The box should be 200 above the floor, but it is $($floor - (Get-BoxRect).Bottom)."
         Assert ((Get-PetRect).Bottom -eq (Get-BoxRect).Top + $boxTop) 'The raccoon fell off the box on the way up.'
         if ($Screenshot) { $null = Save-Desktop $Screenshot }
+        $before = @(Get-Heard $Path).Count
         [Native]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
         Wait-Until { (Get-BoxRect).Bottom -eq $floor } 3 'The box hangs in the air after letting go.'
         Wait-Briefly 200
+        $new = @(Get-Heard $Path | Select-Object -Skip $before)
+        Assert (($new.Name -join ' ') -eq 'box') "The box came down from 200 pixels, and we heard this: '$($new.Name -join ' ')'."
         Assert ((Get-PetRect).Bottom -eq (Get-BoxRect).Top + $boxTop) 'The raccoon is not on the box after the ride down.'
         Assert ([Native]::GetForegroundWindow() -eq $focus) 'Dragging the box took focus.'
         Write-Host 'Lifts   the raccoon up and lets it down again, without taking focus'
 
-        # With the raccoon on it, the box is heavy. Pull it away in one go, and
-        # it must come along slowly, with the raccoon still on top.
+        # Pull the box away in one go. It must come along quickly, or it feels
+        # stuck, but not so quickly that the raccoon slips off.
         $box = Get-BoxRect
         $startX = $box.Left + 32; $startY = $box.Bottom - 15
         $null = [Native]::SetCursorPos($startX, $startY)
@@ -867,12 +889,14 @@ function Test-Box($Path) {
         $null = [Native]::SetCursorPos($startX + 300, $startY)
         $clock = [Diagnostics.Stopwatch]::StartNew()
         Wait-Until { (Get-BoxRect).Left -eq $box.Left + 300 } 3 'The box did not come along.'
-        $seconds = [Math]::Round($clock.Elapsed.TotalSeconds, 1)
+        $seconds = [Math]::Round($clock.Elapsed.TotalSeconds, 2)
+        $before = @(Get-Heard $Path).Count
         [Native]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
         Wait-Briefly 200
-        Assert ($seconds -ge 0.4 -and $seconds -le 1) "The box took $seconds seconds for 300 pixels, expected about 0.6."
+        Assert ($seconds -le 0.35) "The box took $seconds seconds for 300 pixels, expected about 0.15."
         Assert ((Get-PetRect).Bottom -eq (Get-BoxRect).Top + $boxTop) 'The raccoon fell off.'
-        Write-Host "Heavy   with the raccoon on it: 300 pixels take $seconds seconds"
+        Assert (@(Get-Heard $Path).Count -eq $before) 'The box made a noise, but it was on the floor already.'
+        Write-Host "Quick   even with the raccoon on it: 300 pixels take $seconds seconds"
 
         # The box never leaves while the raccoon is on it, so start over.
         $process.Kill()
@@ -954,7 +978,7 @@ function Test-Poses($Path) {
         Assert ($squashed -ge 0.1 -and $squashed -le 0.35) "It lay flat for $squashed seconds, expected 0.2."
         Write-Host "Falls   with its arms out, and lies flat for $squashed seconds after landing"
 
-        $heard = @(Get-Heard $Path)
+        $heard = @(Get-Heard $Path | Where-Object { $_.Name -ne 'box' })
         Assert (($heard.Name -join ' ') -eq 'fall land') "It should squeak and then flop, but we heard: $($heard.Name -join ', ')."
         $late = [Math]::Round($heard[1].Time - $began - $film[$landing].Time, 3)
         Assert ([Math]::Abs($late) -le 0.1) "The flop came $late seconds after the picture."
@@ -1014,8 +1038,9 @@ function Start-Round($Path) {
     $process
 }
 
-# Plays the game the way a person would, with the mouse: push the box into the
-# raccoon, lift it to the snack, let go, and let it walk to the bin.
+# Plays the game the way a person did, with the mouse: push the box into the
+# raccoon, take your time, lift it to the snack, let go, pick it up again, and let
+# it walk to the bin.
 function Test-Win($Path) {
     $process = Start-Round $Path
     $clock = [Diagnostics.Stopwatch]::StartNew()
@@ -1023,41 +1048,34 @@ function Test-Win($Path) {
     try {
         $snack = Get-RectOf (Get-Snack)
         Write-Host "Round   snack at $($snack.Left),$($snack.Top), bin at $((Get-RectOf (Get-Bin)).Left), box $([Native]::IsWindowVisible((Get-Box)))"
-        $tries = 0
-        $carrying = $false
-        while (-not $carrying) {
-            Assert ($clock.Elapsed.TotalSeconds -lt 50) "The robot could not reach the snack in 50 seconds and $tries tries."
-            $pet = Get-PetRect
-            $box = Get-BoxRect
-            if ($pet.Bottom -ne $floor -or $box.Bottom -ne $floor -or [Math]::Abs($pet.Left - $snack.Left) -gt 400) { Wait-Briefly 20; continue }
+        Wait-Until { (Get-PetRect).Bottom -eq $floor -and (Get-BoxRect).Bottom -eq $floor } 10 'The box and the raccoon did not both come down.'
+        Assert (Push-Box 5) 'The box went through the raccoon for 5 seconds, just above the floor, and it did not hop on.'
 
-            $tries++
-            $grabX = 32; $grabY = 49
-            $null = [Native]::SetCursorPos($box.Left + $grabX, $box.Top + $grabY)
-            Wait-Briefly 50
-            [Native]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
-            Wait-Briefly 50
-            $push = [Diagnostics.Stopwatch]::StartNew()
-            $on = $false
-            while (-not $on -and $push.ElapsedMilliseconds -lt 5000) {
-                $null = [Native]::SetCursorPos((Get-PetRect).Left + $grabX, $box.Top + $grabY)
-                Start-Sleep -Milliseconds 10
-                $on = (Get-PetRect).Bottom -eq (Get-BoxRect).Top + 24
-            }
-            if ($on) {
-                $null = [Native]::SetCursorPos($snack.Left + $grabX, $snack.Top + 40 + $grabY)
-                $lift = [Diagnostics.Stopwatch]::StartNew()
-                while (-not $carrying -and $lift.ElapsedMilliseconds -lt 2300) {
-                    Start-Sleep -Milliseconds 10
-                    $carrying = (Get-RectOf (Get-Snack)).Left -ne $snack.Left -or (Get-RectOf (Get-Snack)).Top -ne $snack.Top
-                }
-            }
-            if ($carrying -and $Screenshot) { $null = Save-Desktop $Screenshot }
-            [Native]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
-            Wait-Briefly 100
+        # Nobody likes a raccoon that jumps out of their hands.
+        $hold = [Diagnostics.Stopwatch]::StartNew()
+        while ($hold.ElapsedMilliseconds -lt 4000) {
+            Start-Sleep -Milliseconds 50
+            Assert (Test-OnBox) "The raccoon left the box after $([Math]::Round($hold.Elapsed.TotalSeconds, 1)) seconds, while we were holding it."
         }
-        $seconds = [Math]::Round($clock.Elapsed.TotalSeconds, 1)
-        Write-Host "Snack   reached after $seconds seconds, in try $tries"
+        Write-Host 'Stays   on the box for as long as we hold it'
+
+        $null = [Native]::SetCursorPos($snack.Left + 32, $snack.Top + 40 + 49)
+        Wait-Until { (Get-RectOf (Get-Snack)).Left -ne $snack.Left -or (Get-RectOf (Get-Snack)).Top -ne $snack.Top } 2 'We lifted the raccoon to the snack, but it did not take it.'
+        if ($Screenshot) { $null = Save-Desktop $Screenshot }
+        Write-Host "Snack   reached after $([Math]::Round($clock.Elapsed.TotalSeconds, 1)) seconds"
+
+        # Let go. It hops off after two seconds, but must not hold a grudge.
+        [Native]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+        $rest = [Diagnostics.Stopwatch]::StartNew()
+        Wait-Until { (Get-BoxRect).Bottom -eq $floor -and (Get-PetRect).Bottom -eq $floor } 5 'It did not hop off the box after we let go.'
+        $rested = [Math]::Round($rest.Elapsed.TotalSeconds, 1)
+        Assert ($rested -ge 1.5 -and $rested -le 4) "It hopped off $rested seconds after we let go, expected 2 to 3."
+        $again = [Diagnostics.Stopwatch]::StartNew()
+        Assert (Push-Box 5) 'It did not get on the box a second time.'
+        $waited = [Math]::Round($again.Elapsed.TotalSeconds, 1)
+        Assert ($waited -le 1) "It ignored the box for $waited seconds after hopping off."
+        [Native]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+        Write-Host "Again   it hops off $rested seconds after we let go, and gets back on when asked"
 
         Wait-Until { -not [Native]::IsWindowVisible((Get-Snack)) } (62 - $clock.Elapsed.TotalSeconds) "It never got to the bin. The sign says $(Read-Sign)."
         $seconds = [Math]::Round($clock.Elapsed.TotalSeconds, 1)
@@ -1067,7 +1085,7 @@ function Test-Win($Path) {
         Wait-Until { -not [Native]::IsWindowVisible((Get-Bin)) } 6 'The bin stayed after the round.'
 
         $heard = @(Get-Heard $Path)
-        $story = ($heard.Name | Where-Object { $_ -notmatch 'step|land|fall' }) -join ' '
+        $story = ($heard.Name | Where-Object { $_ -notmatch 'step|land|fall|box' }) -join ' '
         Assert ($story -match '^play( hop)+ grab( hop)* yay$') "This is not how a round should sound: $story."
         $steps = Assert-Steps $heard
         Write-Host "Heard   $story, and $steps"
@@ -1147,7 +1165,7 @@ function Test-Lose($Path) {
         Assert ((Get-PetRect).Left -eq $before) 'It keeps walking after the round.'
 
         $heard = @(Get-Heard $Path)
-        $story = ($heard.Name | Where-Object { $_ -notmatch 'step|land|fall|hop' }) -join ' '
+        $story = ($heard.Name | Where-Object { $_ -notmatch 'step|land|fall|hop|box' }) -join ' '
         Assert ($story -eq 'play aww') "This is not how a lost round should sound: $story."
         $play = $heard | Where-Object { $_.Name -eq 'play' }
         $aww = $heard | Where-Object { $_.Name -eq 'aww' }
@@ -1297,7 +1315,7 @@ function Test-Stays($Path) {
         Assert (@($film | Where-Object { $_.Name -like 'sleep?' -and $_.Feet -ne (Get-Floor) }).Count -eq 0) 'It sleeps in mid-air.'
         Write-Host "Sleeps  breathing in and out, using $percent percent of one processor core"
         Assert ($percent -le 0.5) 'Too busy for a sleeping raccoon.'
-        $heard = @(Get-Heard $Path).Name -join ' '
+        $heard = (@(Get-Heard $Path).Name | Where-Object { $_ -ne 'box' }) -join ' '
         Assert ($heard -eq 'fall land nap') "It should lie down with one rustle and sleep in silence, but we heard: $heard."
         Write-Host 'Heard   one rustle in over two minutes'
 
