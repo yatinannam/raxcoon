@@ -86,7 +86,7 @@ It also takes every recording out of the `.exe` and lets Windows unpack it. And 
 
 These machines have no loudspeakers. So Poses, Win, Lose, Tray and Stays use a second raccoon, made of the same parts, that is allowed to load a DLL from its own folder. There it finds a stand-in for `winmm.dll`, the part of Windows that plays sounds. The stand-in comes from [tests/ears.asm](../tests/ears.asm), and it writes down what it was asked to play, and when. The other checks use the real raccoon and the real `winmm.dll`.
 
-All except Frozen also save a picture of what they saw. Open the run in the Actions tab and download one of the `desktop` files. Win also saves the three home-made sounds.
+All except Frozen also save a picture of what they saw. Open the run in the Actions tab and download one of the `desktop` files. Win also saves the three home-made sounds, and checks that headphones are kept awake during the round and left alone afterwards.
 
 `tools/smoke.ps1` does the checking. It refuses to run on a normal PC unless given `-OnThisPc`, because it moves the mouse and types. Only Behaviour and Frozen can run that way. The others change settings or minimise windows, so they refuse even then.
 

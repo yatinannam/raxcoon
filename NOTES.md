@@ -410,7 +410,7 @@ sub     r8, rax                     ; comes off "across"
 
 ### The bug we avoided
 
-**Footsteps on a victory tune.** Windows plays one sound at a time for each program, and a new one cuts off the old one. A raccoon that takes a step just after winning would have cut off its own tune. So the sounds are numbered from unimportant to important, and one comparison decides who gives way.
+**Footsteps on a victory tune.** The function we used then, `PlaySoundA`, plays one sound at a time, and a new one cuts off the old one. A raccoon that takes a step just after winning would have cut off its own tune. So the sounds were numbered from unimportant to important, and one comparison decided who gives way. Milestone 5c shows how that went.
 
 ### The hole we found
 
@@ -445,6 +445,21 @@ Every check was green, and the game was still annoying. One recorded round with 
 **The checks came first.** Before changing anything, the robot in the sandbox learned to play the way the player did: slowly, a little above the floor, and picking the raccoon up again at once. It failed on the old rules. That is how we know that it would notice if they came back.
 
 **Look before you land.** Landing sets the speed to 0. So `dropBox` has to keep the speed in `ebx` before it lets the box move, or it could not tell a drop from being put down gently. `ebx` is one of the registers that every function must leave the way it found them, so it survives the call.
+
+### The headphones
+
+The next complaint was about sound: it was not always the same, and wrong in wireless headphones. Measured with silence, on real ones:
+
+| | `PlaySoundA` | A connection for each sound |
+|---|---|---|
+| A sound starts after | 350 ms, or 900 if they dozed off | about 30 ms |
+| 24 footsteps in a row | 11 refused | none refused |
+
+`PlaySoundA` connects, plays and hangs up, every time. Headphones are slow to pick up and slow to hang up, so they were still busy with the right foot when the left one came. Our own rule then said: give way. The clever comparison from milestone 5b was the bug. It is gone, and so are the numbers of importance. The sounds overlap, as they do in the world.
+
+**Letters the other way round.** A `.wav` file is a row of parts, each with a name and a size. `openSound` walks along them until it finds the one called `data`. In the code it looks for `"atad"`, because the first letter goes into the lowest byte, and assembly writes numbers with the highest byte first.
+
+**Half a register.** Writing to `edx` clears the upper half of `rdx`. So `mov edx, 5` does the same as `mov rdx, 5`, and is two bytes shorter. The new sound code had pushed the program over its 20 KB. Teaching `WINCALL` this one trick helped to bring it back.
 
 ### Your turn
 

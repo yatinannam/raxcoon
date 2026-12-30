@@ -36,7 +36,7 @@ In debug builds it also checks that `rsp` is a multiple of 16 just before the ca
 
 ## LOADARG
 
-A helper for `WINCALL`. It picks `lea`, `xor` or `mov` for one argument.
+A helper for `WINCALL`. It picks `lea`, `xor` or `mov` for one argument. A plain number goes into the lower half of the register, which clears the upper half too and saves a byte or two each time.
 
 ## Structures
 

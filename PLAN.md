@@ -216,7 +216,7 @@ Done when: the right sound starts at the right moment, no footstep ever cuts off
 
 ### 5c. Listen to the player
 
-What the first recorded round with a real player showed. The box keeps up with the hand even with the raccoon on it. The raccoon stays on the box for as long as I hold it, and gets back on when I take the box again. The box makes a sound when it lands.
+What the first recorded round with a real player showed. The box keeps up with the hand even with the raccoon on it. The raccoon stays on the box for as long as I hold it, and gets back on when I take the box again. The box makes a sound when it lands. Sounds are on time and complete, in wireless headphones too.
 
 Done when: a robot that plays the way I did gets through a round without any of my complaints.
 

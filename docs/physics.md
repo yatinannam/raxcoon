@@ -99,7 +99,7 @@ Lets one actor ride or fall. Its window follows later, when `updateWorld` calls 
 
 - **Inputs:** none
 - **Output:** none
-- **Calls:** `stepsDue`, `scanWindows`, `tidyBox`, `carryBox`, `dropBox`, `walkPet`, `updateActor`, `hopOnBox`, `think`, `updateGame`, `showActor`, `wakeAfter`
+- **Calls:** `stepsDue`, `scanWindows`, `tidyBox`, `carryBox`, `dropBox`, `walkPet`, `updateActor`, `hopOnBox`, `think`, `updateGame`, `keepAwake`, `showActor`, `wakeAfter`
 
 Brings everything up to date, then decides when to wake up again. The less there is to do, the less it does:
 

@@ -1,12 +1,12 @@
 # sound.asm
 
-Source: [src/sound.asm](../src/sound.asm). Recordings: [sounds](../sounds). Uses [win64.inc](win64.md). Called by [main.asm](main.md), [brain.asm](brain.md), [box.asm](box.md), [game.asm](game.md) and [tray.asm](tray.md).
+Source: [src/sound.asm](../src/sound.asm). Recordings: [sounds](../sounds). Uses [win64.inc](win64.md), [box.asm](box.md) and [game.asm](game.md). Called by [main.asm](main.md), [physics.asm](physics.md), [brain.asm](brain.md), [box.asm](box.md), [game.asm](game.md) and [tray.asm](tray.md).
 
 What the raccoon sounds like. Eight sounds are recordings. Three are made by the program itself.
 
 ## Which sound, when
 
-From unimportant to important, because that is how they are numbered in `pet.inc`.
+In the order of their numbers in `pet.inc`.
 
 | Sound | When | Made of |
 |---|---|---|
@@ -21,7 +21,7 @@ From unimportant to important, because that is how they are numbered in `pet.inc
 | `SOUND_AWW` | The minute is over | `aww.wav`, plucked strings |
 | `SOUND_PLAY` | You choose Play | `play.wav`, plucked strings |
 
-Windows plays one sound at a time for each program, and a new one cuts off the old one. So a sound may only cut off one that is not more important. Otherwise it gives way. That is one comparison, and it is why a footstep never ruins a victory tune.
+Sounds may overlap, with two exceptions. A new tune ends the old one, because two at once are a mess. And a raccoon that has landed stops squeaking.
 
 Everything the raccoon does with its body belongs to a picture, so those sounds are in the films in [brain.asm](brain.md). The thump of the box is in [box.asm](box.md). The rest belong to the rules, in [game.asm](game.md).
 
@@ -39,24 +39,56 @@ Make both a little smaller each time, and the tone dies away like a drum. Let th
 ## makeSounds
 
 - **Inputs:** none
-- **Output:** two footsteps and a flop, in memory
+- **Output:** two footsteps, a flop and a silence, in memory
 - **Calls:** nothing
 
 Runs once, when the program starts. Each sound gets the beginning of an ordinary `.wav` file in front, because that is what Windows expects.
+
+## A line of its own
+
+Windows has a simple function for this, `PlaySoundA`, and the raccoon used to call it. It connects to the loudspeakers, plays one sound, and hangs up. Loudspeakers in a laptop answer within 30 ms. Wireless headphones need 350 ms, and up to a second if they have dozed off. They were also still busy with one footstep when the next one was due, so Windows refused every second step.
+
+Now each sound has its own connection. All of them are opened when the program starts, and stay open. Then a sound starts within about 30 ms, even in wireless headphones, and no sound has to wait for another. An open connection that plays nothing uses no processor time.
+
+There is one more, for silence. It plays during a round, while you hold the box, and for 10 seconds after any other sound. That keeps the headphones awake. Then it stops, because playing for ever, even silence, would empty their battery and keep the PC from going to sleep.
+
+## openSounds and openSound
+
+- **Inputs:** none, and `ecx` = which sound
+- **Output:** `voices`. A sound without a connection has 0 for its device
+- **Calls:** `FindResourceA`, `LoadResource`, `LockResource`, `waveOutOpen`, `waveOutPrepareHeader`, `waveOutReset`, `waveOutClose`
+
+Find each sound in memory and connect it. This can take half a second, so it happens before the raccoon appears.
 
 ## playSound
 
 - **Inputs:** `ecx` = which sound, or 0 for none
 - **Output:** none
-- **Calls:** `PlaySoundA`
+- **Calls:** `wakeUp`, `stopSound`, `startSound`, `openSounds`
 
-Starts a sound and does not wait for it. On a PC without sound, nothing happens.
+Starts a sound and does not wait for it. On a PC without loudspeakers, nothing happens. When a new round starts, it looks for loudspeakers again.
+
+## startSound and stopSound
+
+- **Inputs:** `ecx` = which sound, or 0 for the silence
+- **Output:** none
+- **Calls:** `waveOutWrite`, `waveOutReset`, `openSounds`
+
+If you change your headphones, Windows moves the connections along. If one breaks anyway, `startSound` opens all of them again, once.
+
+## wakeUp and keepAwake
+
+- **Inputs:** none, and `ecx` = steps that passed
+- **Output:** `awakeLeft`
+- **Calls:** `startSound`, `stopSound`
+
+Start the silence, and decide when it may end.
 
 ## switchSound
 
 - **Inputs:** none
 - **Output:** `soundOff`
-- **Calls:** `PlaySoundA`, `playSound`
+- **Calls:** `stopSound`, `playSound`
 
 Turns the sound off or on, for Sound in [the tray menu](tray.md). The program forgets this when it ends, because it writes nothing to your PC.
 

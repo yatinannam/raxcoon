@@ -1,17 +1,17 @@
 # Graph Report - raxcoon  (2026-12-30)
 
 ## Corpus Check
-- 22 files · ~29,739 words
+- 22 files · ~30,655 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 17 file(s) not represented in the graph (top: .asm 13, (none) 2, .manifest 1)
 
 ## Summary
-- 299 nodes · 519 edges · 30 communities (28 shown, 2 thin omitted)
+- 306 nodes · 532 edges · 30 communities (28 shown, 2 thin omitted)
 - Extraction: 100% EXTRACTED · 0% INFERRED · 0% AMBIGUOUS
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `a3865020`
+- Built from commit: `a1faab25`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -48,8 +48,8 @@
 - Notes
 
 ## God Nodes (most connected - your core abstractions)
-1. `Assert()` - 18 edges
-2. `Test-Win()` - 17 edges
+1. `Test-Win()` - 19 edges
+2. `Assert()` - 18 edges
 3. `Wait-Briefly()` - 17 edges
 4. `Test-Lose()` - 16 edges
 5. `Get-PetRect()` - 15 edges
@@ -57,7 +57,7 @@
 7. `Test-Stays()` - 15 edges
 8. `Wait-Until()` - 14 edges
 9. `Milestones` - 14 edges
-10. `Start-Round()` - 13 edges
+10. `Test-Poses()` - 13 edges
 
 ## Surprising Connections (you probably didn't know these)
 - None detected - all connections are within the same source files.
@@ -108,8 +108,8 @@ Cohesion: 0.06
 Nodes (31): defaults, name, runs-on, steps, strategy, timeout-minutes, run, jobs (+23 more)
 
 ### Community 11 - "smoke.ps1"
-Cohesion: 0.19
-Nodes (44): Assert(), Assert-IgnoresStrangers(), Assert-Recordings(), Assert-Steps(), Clear-Desktop(), Click-At(), Get-Bin(), Get-Box() (+36 more)
+Cohesion: 0.18
+Nodes (46): Assert(), Assert-IgnoresStrangers(), Assert-Recordings(), Assert-Steps(), Clear-Desktop(), Click-At(), Get-Bin(), Get-Box() (+38 more)
 
 ### Community 12 - "main.asm"
 Cohesion: 0.40
@@ -136,8 +136,8 @@ Cohesion: 0.40
 Nodes (5): Change the raccoon, drawSprite, drawText, From drawing to screen, sprites.asm
 
 ### Community 19 - "sound.asm"
-Cohesion: 0.25
-Nodes (8): A raccoon made of numbers, Credits, makeSounds, playSound, sound.asm, switchSound, Use your own sounds, Which sound, when
+Cohesion: 0.17
+Nodes (12): A line of its own, A raccoon made of numbers, Credits, makeSounds, openSounds and openSound, playSound, sound.asm, startSound and stopSound (+4 more)
 
 ### Community 20 - "Milestone 2: gravity"
 Cohesion: 0.33
@@ -152,8 +152,8 @@ Cohesion: 0.40
 Nodes (5): Milestone 1a: a window that stays, The bug we avoided, What is new, Why 68h this time?, Your turn
 
 ### Community 23 - "Milestone 1b: a see-through square"
-Cohesion: 0.40
-Nodes (5): Milestone 1b: a see-through square, r8 or r8d?, The bug we avoided, What is new, Your turn
+Cohesion: 0.33
+Nodes (6): Milestone 1b: a see-through square, Notes, r8 or r8d?, The bug we avoided, What is new, Your turn
 
 ### Community 24 - "Milestone 1c: a way out"
 Cohesion: 0.40
@@ -177,7 +177,7 @@ Nodes (5): Milestone 5b: make some noise, The bug we avoided, The hole we found,
 
 ### Community 29 - "Notes"
 Cohesion: 0.40
-Nodes (5): Milestone 5c: listen to the player, Notes, What happened, What is new, Your turn
+Nodes (5): Milestone 5c: listen to the player, The headphones, What happened, What is new, Your turn
 
 ## Knowledge Gaps
 - **2 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
@@ -185,8 +185,8 @@ Nodes (5): Milestone 5c: listen to the player, Notes, What happened, What is new
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `Notes` connect `Notes` to `build.md`, `Milestone 0: a message box`, `Milestone 2: gravity`, `Notes`, `Milestone 1a: a window that stays`, `Milestone 1b: a see-through square`, `Milestone 1c: a way out`, `Milestone 3: standing on windows`, `Milestone 4: a rough round`, `Milestone 5: become a raccoon`, `Milestone 5b: make some noise`?**
-  _High betweenness centrality (0.338) - this node is a cross-community bridge._
+- **Why does `Notes` connect `Milestone 1b: a see-through square` to `build.md`, `Milestone 0: a message box`, `Milestone 2: gravity`, `Notes`, `Milestone 1a: a window that stays`, `Milestone 1c: a way out`, `Milestone 3: standing on windows`, `Milestone 4: a rough round`, `Milestone 5: become a raccoon`, `Milestone 5b: make some noise`, `Notes`?**
+  _High betweenness centrality (0.337) - this node is a cross-community bridge._
 - **Should `Raxcoon: a desktop raccoon in pure x64 assembly` be split into smaller, more focused modules?**
   _Cohesion score 0.06060606060606061 - nodes in this community are weakly interconnected._
 - **Should `build-and-run` be split into smaller, more focused modules?**

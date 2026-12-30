@@ -16,7 +16,7 @@ The first instruction Windows runs. There is no `main()` and no C runtime.
 
 - **Inputs:** none
 - **Output:** never returns. See the exit codes below
-- **Calls:** `CreateMutexA`, `GetLastError`, `createTray` and `removeTray` in [tray.asm](tray.md), `CreateThread`, `startClock` and `resetClock` in [clock.asm](clock.md), `makeSounds` in [sound.asm](sound.md), `startPhysics` and `updateWorld` in [physics.asm](physics.md), `createGame` in [game.asm](game.md), `createBox` in [box.asm](box.md), `createCanvas` and `createPet` in [window.asm](window.md), `PeekMessageA`, `DispatchMessageA`, `MsgWaitForMultipleObjectsEx`, `ExitProcess`
+- **Calls:** `CreateMutexA`, `GetLastError`, `createTray` and `removeTray` in [tray.asm](tray.md), `CreateThread`, `startClock` and `resetClock` in [clock.asm](clock.md), `makeSounds` and `openSounds` in [sound.asm](sound.md), `startPhysics` and `updateWorld` in [physics.asm](physics.md), `createGame` in [game.asm](game.md), `createBox` in [box.asm](box.md), `createCanvas` and `createPet` in [window.asm](window.md), `PeekMessageA`, `DispatchMessageA`, `MsgWaitForMultipleObjectsEx`, `ExitProcess`
 
 What happens, in order:
 
