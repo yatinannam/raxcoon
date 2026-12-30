@@ -11,19 +11,30 @@
 
 **A raccoon moves onto your desktop. Your open windows are the level. It wants the doughnut.**
 
-Written entirely in x64 assembly. It takes about 69 KB: 3,377 bytes of raccoon pictures, 2,022 bytes of icon, 47,584 bytes of noises, and the rest is mischief.
+Written entirely in x64 assembly. It takes 71.5 KB: 4,485 bytes of pictures, 2,022 bytes of icon, 47,584 bytes of noises, and the rest is mischief.
 
 ## Trash Night
 
-60 seconds until sunrise. One doughnut up high, one bin on the taskbar, and one raccoon that takes no instructions. You cannot steer it. You can only move the world around it.
+60 seconds until sunrise. Doughnuts up high, one bin on the taskbar, and one raccoon that takes no instructions. You cannot steer it. You can only move the world around it.
 
 | ![A raccoon crossing from one window to another over a third](docs/move-bridge.png) | ![A raccoon falling toward a window](docs/move-catch.png) | ![A raccoon on a cardboard box, being lifted to a doughnut](docs/move-lift.png) |
 |:---:|:---:|:---:|
 | **Build a bridge** | **Catch a fall** | **Be an elevator** |
 
-Get the doughnut to the bin and the sign says YAY. Otherwise it says AWW, and the raccoon looks for someone to blame.
+Fill the bin and the sign says YAY. Otherwise it says AWW, and the raccoon goes to bed without supper.
 
 No windows open? A cardboard box drops in. The raccoon will sit on it, because it is a box. Hold on to the box and it stays. Let go and it has places to be.
+
+## It gets stranger every night
+
+| ![A raccoon carrying a doughnut to a bin with a sign that says N1, then YAY](docs/night-1.gif) | ![A raccoon on a cardboard box that gets soggy and falls apart under it](docs/night-2.gif) | ![A raccoon bouncing higher and higher on a small window](docs/night-3.gif) |
+|:---:|:---:|:---:|
+| **Night 1** | **Night 2** | **Night 3** |
+| One doughnut. Easy | Boxes get soggy. Five seconds, then splat | Your windows wake up |
+
+On the third night, a small window is a trampoline and a wide one is a conveyor belt. Shake a window from side to side, and there is an earthquake. The doughnut comes loose. [All the powers](docs/nights.md).
+
+Nights 4 to 7 are still being dreamed up. There will be portals.
 
 ## Moods
 
@@ -31,7 +42,7 @@ No windows open? A cardboard box drops in. The raccoon will sit on it, because i
 |:---:|:---:|:---:|:---:|:---:|:---:|
 | Up to something | Smells sugar | Regrets | Meant to do that | Is a box owner | Off duty |
 
-Between rounds it stands around being suspicious. After two quiet minutes, it naps.
+After a round it tidies up, walks to a corner and naps. Between rounds it stands around being suspicious.
 
 ## Noises
 
@@ -65,16 +76,16 @@ If PowerShell refuses, use `powershell -ExecutionPolicy Bypass -File .\build.ps1
 
 ## Raccoon school
 
-**Learned:** falling, standing on windows, loving boxes, stealing one doughnut, blinking, squeaking.
+**Learned:** falling, standing on windows, loving boxes, stealing one doughnut, blinking, squeaking, bouncing, causing earthquakes.
 
-**Still to learn:** stealing many doughnuts, being thrown, manners.
+**Still to learn:** portals, floods, gravity the other way round, meeting itself, being thrown, manners.
 
 <details>
 <summary>Rummage through the bins</summary>
 
 - [PLAN.md](PLAN.md): where this is going
 - [NOTES.md](NOTES.md): what each milestone taught, for people new to assembly
-- The code, one page per file: [main](docs/main.md), [clock](docs/clock.md), [physics](docs/physics.md), [world](docs/world.md), [brain](docs/brain.md), [box](docs/box.md), [game](docs/game.md), [sound](docs/sound.md), [window](docs/window.md), [sprites](docs/sprites.md), [tray](docs/tray.md), [win64](docs/win64.md)
+- The code, one page per file: [main](docs/main.md), [clock](docs/clock.md), [physics](docs/physics.md), [world](docs/world.md), [brain](docs/brain.md), [box](docs/box.md), [game](docs/game.md), [nights](docs/nights.md), [sound](docs/sound.md), [window](docs/window.md), [sprites](docs/sprites.md), [tray](docs/tray.md), [win64](docs/win64.md)
 - [docs/build.md](docs/build.md): how it is built, checked and sandboxed
 - [graphify-out/GRAPH_REPORT.md](graphify-out/GRAPH_REPORT.md): a generated map of the docs and scripts
 

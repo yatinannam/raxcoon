@@ -1,17 +1,17 @@
 # Graph Report - raxcoon  (2026-12-30)
 
 ## Corpus Check
-- 22 files · ~32,089 words
+- 23 files · ~36,207 words
 - Verdict: corpus is large enough that graph structure adds value.
-- Unclassified: 17 file(s) not represented in the graph (top: .asm 13, (none) 2, .manifest 1)
+- Unclassified: 18 file(s) not represented in the graph (top: .asm 14, (none) 2, .manifest 1)
 
 ## Summary
-- 311 nodes · 540 edges · 30 communities (29 shown, 1 thin omitted)
+- 341 nodes · 626 edges · 32 communities (31 shown, 1 thin omitted)
 - Extraction: 100% EXTRACTED · 0% INFERRED · 0% AMBIGUOUS
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `024d674b`
+- Built from commit: `466b5878`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -46,18 +46,20 @@
 - Milestone 5: become a raccoon
 - Milestone 5b: make some noise
 - Notes
+- nights.asm
+- Milestone 6a: the first three nights
 
 ## God Nodes (most connected - your core abstractions)
-1. `Test-Win()` - 19 edges
-2. `Assert()` - 18 edges
-3. `Wait-Briefly()` - 17 edges
-4. `Test-Lose()` - 16 edges
-5. `Get-PetRect()` - 15 edges
-6. `Test-Box()` - 15 edges
-7. `Test-Stays()` - 15 edges
-8. `Wait-Until()` - 14 edges
-9. `Test-Tray()` - 14 edges
-10. `Milestones` - 14 edges
+1. `Assert()` - 21 edges
+2. `Test-Win()` - 20 edges
+3. `Test-Nights()` - 20 edges
+4. `Wait-Briefly()` - 19 edges
+5. `Wait-Until()` - 19 edges
+6. `Get-PetRect()` - 19 edges
+7. `Test-Box()` - 15 edges
+8. `Test-Lose()` - 15 edges
+9. `Test-Stays()` - 15 edges
+10. `Get-Floor()` - 14 edges
 
 ## Surprising Connections (you probably didn't know these)
 - None detected - all connections are within the same source files.
@@ -65,15 +67,15 @@
 ## Import Cycles
 - None detected.
 
-## Communities (30 total, 1 thin omitted)
+## Communities (32 total, 1 thin omitted)
 
 ### Community 0 - "build.md"
-Cohesion: 0.22
-Nodes (9): House rules, Let it in, Moods, Noises, Raccoon school, Thanks, Trash Night, Read-Lines() (+1 more)
+Cohesion: 0.21
+Nodes (10): House rules, It gets stranger every night, Let it in, Moods, Noises, Raccoon school, Thanks, Trash Night (+2 more)
 
 ### Community 1 - "game.asm"
-Cohesion: 0.18
-Nodes (11): createGame, game.asm, How a round goes, isNear, nextRandom, propProc, showSeconds, startRound (+3 more)
+Cohesion: 0.15
+Nodes (13): createGame, game.asm, holdSign, How a round goes, isNear, nextRandom, placeSnack, propProc (+5 more)
 
 ### Community 2 - "brain.asm"
 Cohesion: 0.40
@@ -113,7 +115,7 @@ Nodes (31): defaults, name, runs-on, steps, strategy, timeout-minutes, run, jobs
 
 ### Community 11 - "smoke.ps1"
 Cohesion: 0.18
-Nodes (47): Assert(), Assert-IgnoresStrangers(), Assert-Recordings(), Assert-Steps(), Clear-Desktop(), Click-At(), Get-Bin(), Get-Box() (+39 more)
+Nodes (53): Assert(), Assert-CleanEnding(), Assert-IgnoresStrangers(), Assert-Recordings(), Assert-Steps(), Clear-Desktop(), Click-At(), Get-Bin() (+45 more)
 
 ### Community 12 - "main.asm"
 Cohesion: 0.40
@@ -132,8 +134,8 @@ Cohesion: 0.40
 Nodes (5): clock.asm, resetClock, startClock, stepsDue, wakeAfter
 
 ### Community 17 - "box.asm"
-Cohesion: 0.22
-Nodes (9): box.asm, boxProc, bringBox and hideBox, carryBox, createBox, dropBox, moveToward, tidyBox (+1 more)
+Cohesion: 0.17
+Nodes (12): box.asm, boxProc, bringBox, carryBox, changeBox, createBox, dropBox, foldBox (+4 more)
 
 ### Community 18 - "sprites.asm"
 Cohesion: 0.33
@@ -183,14 +185,22 @@ Nodes (5): Milestone 5b: make some noise, The bug we avoided, The hole we found,
 Cohesion: 0.40
 Nodes (5): Milestone 5c: listen to the player, The headphones, What happened, What is new, Your turn
 
+### Community 30 - "nights.asm"
+Cohesion: 0.18
+Nodes (11): A night is a line in a table, bounce, feelShaking, feelWindows, nights.asm, nightTitle, powerUnderfoot, quake (+3 more)
+
+### Community 31 - "Milestone 6a: the first three nights"
+Cohesion: 0.33
+Nodes (6): Bugs, Milestone 6a: the first three nights, The price, What is new, Why, Your turn
+
 ## Knowledge Gaps
 - **1 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `Notes` connect `Notes` to `build.md`, `Milestone 0: a message box`, `Milestone 2: gravity`, `Notes`, `Milestone 1a: a window that stays`, `Milestone 1b: a see-through square`, `Milestone 1c: a way out`, `Milestone 3: standing on windows`, `Milestone 4: a rough round`, `Milestone 5: become a raccoon`, `Milestone 5b: make some noise`, `Notes`?**
-  _High betweenness centrality (0.348) - this node is a cross-community bridge._
+- **Why does `Notes` connect `Notes` to `build.md`, `Milestone 0: a message box`, `Milestone 2: gravity`, `Notes`, `Milestone 1a: a window that stays`, `Milestone 1b: a see-through square`, `Milestone 1c: a way out`, `Milestone 3: standing on windows`, `Milestone 4: a rough round`, `Milestone 5: become a raccoon`, `Milestone 5b: make some noise`, `Notes`, `Milestone 6a: the first three nights`?**
+  _High betweenness centrality (0.349) - this node is a cross-community bridge._
 - **Should `Raxcoon: a desktop raccoon in pure x64 assembly` be split into smaller, more focused modules?**
   _Cohesion score 0.06060606060606061 - nodes in this community are weakly interconnected._
 - **Should `build-and-run` be split into smaller, more focused modules?**

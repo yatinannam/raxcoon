@@ -493,3 +493,44 @@ The first try cost 4 KB for a 2 KB icon. A program is stored in blocks of 512 by
 All but the first and the last are inside `WINCALL`, so every call got shorter at once.
 
 The price is now 2,560 bytes, and the program without its recordings is over the goal of 20 KB. Everyone agreed that a raccoon should have a face.
+
+## Milestone 6a: the first three nights
+
+Code: [src/nights.asm](src/nights.asm), `changeBox` and `foldBox` in [src/box.asm](src/box.asm), and `walkPet` in [src/game.asm](src/game.asm). Page: [docs/nights.md](docs/nights.md).
+
+### Why
+
+The game had become boring, and the reason was a repair. In milestone 5c, the raccoon learned to stay on the box for as long as you hold it. That felt better, and it also turned the box into an elevator that wins every round. Nobody noticed, because every check was green.
+
+### What is new
+
+**Many answers in one register.** A night can have soggy boxes, windows with powers, both or neither. Each rule is one bit: 1 and 2. `SOGGY or POWERS` is 3. `test nightRules, POWERS` looks at one of them and ignores the rest. The next rule will be 4, then 8.
+
+**Is it going the other way?** Shaking a window means going left, right, left, right. The highest bit of a number says whether it is negative. `xor` gives a 1 where two bits differ, so after `xor eax, swing` the highest bit is 1 exactly when one number is negative and the other is not. `js` jumps then. One instruction answers the question, and nobody had to ask which way is left.
+
+**Landing is not the end.** `updateActor` used to stop when the raccoon landed. A trampoline sends it back up in the middle of the same turn, with some steps still to take. So `bounce` runs right after the landing, and if the raccoon is in the air again, the loop goes on. Landing also sets the speed to 0, so `edi` has to keep it first. That is the trick from the box in milestone 5c again.
+
+**Straight up means straight down.** The first trampoline would have bounced for ever on one spot. `flight` keeps the raccoon moving to the side while it is in the air.
+
+**A call that calls back.** `ReleaseCapture` takes the box out of your hand. Before it returns, Windows calls our own `boxProc` to say so, and that would drop a box we are just folding up. So `foldBox` says "nobody holds it" first, and calls second.
+
+### Bugs
+
+**Names are not what they seem.** The assembler does not care about upper and lower case, so a structure called `NIGHT` and a number called `night` are the same name. And `title` is a word of its own, from the time when listings were printed on paper. They are now `PLAN` and `caption`.
+
+**Late by a puff.** A new box should come 5 seconds after the old one fell apart. It came after 5 and a third, because the wait only began when the dust had settled. The self-test noticed. The two now run at the same time.
+
+**Do the checks check?** To find out, we broke the program in 20 ways, one at a time: a box that never leaves, a trampoline without a limit, a trembling hand that counts as an earthquake. The self-test caught all 20, each with the check that was meant for it.
+
+### The price
+
+| | Before | Now |
+|---|---|---|
+| The whole program | 70,144 bytes | 73,216 bytes |
+| Without the recordings | 22,560 bytes | 25,632 bytes |
+
+3 KB for three nights, four drawings and an ending. It is further over the 20 KB goal, and everyone knew it would be.
+
+### Your turn
+
+Look for `YOUR TURN` in `src/nights.asm`. Make a night of your own, with one line of text and one line in a table.

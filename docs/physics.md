@@ -1,6 +1,6 @@
 # physics.asm
 
-Source: [src/physics.asm](../src/physics.asm). Uses [win64.inc](win64.md), [clock.asm](clock.md), [world.asm](world.md), [box.asm](box.md), [brain.asm](brain.md), [game.asm](game.md) and [window.asm](window.md). Called by [main.asm](main.md).
+Source: [src/physics.asm](../src/physics.asm). Uses [win64.inc](win64.md), [clock.asm](clock.md), [world.asm](world.md), [box.asm](box.md), [brain.asm](brain.md), [game.asm](game.md), [nights.asm](nights.md) and [window.asm](window.md). Called by [main.asm](main.md).
 
 Gravity, landing, and riding on windows.
 
@@ -91,15 +91,15 @@ Called when Windows says that a setting or the screen changed. The taskbar may h
 
 - **Inputs:** `rcx` = an actor, `edx` = steps to take, `r8d` = 1 if the list of windows is fresh
 - **Output:** the actor
-- **Calls:** `findEntry`, `lookAt` and `isCovered` in [world.asm](world.md), `followSurface`, `physicsStep`
+- **Calls:** `findEntry`, `lookAt` and `isCovered` in [world.asm](world.md), `followSurface`, `physicsStep`, `bounce` in [nights.asm](nights.md)
 
-Lets one actor ride or fall. Its window follows later, when `updateWorld` calls `showActor`.
+Lets one actor ride or fall. If the raccoon lands, `bounce` may send it straight up again. Its window follows later, when `updateWorld` calls `showActor`.
 
 ## updateWorld
 
 - **Inputs:** none
 - **Output:** none
-- **Calls:** `stepsDue`, `scanWindows`, `tidyBox`, `carryBox`, `dropBox`, `walkPet`, `updateActor`, `hopOnBox`, `think`, `updateGame`, `keepAwake`, `showActor`, `wakeAfter`
+- **Calls:** `stepsDue`, `scanWindows`, `tidyBox`, `feelWindows`, `changeBox`, `carryBox`, `dropBox`, `walkPet`, `updateActor`, `hopOnBox`, `think`, `updateGame`, `keepAwake`, `showActor`, `wakeAfter`
 
 Brings everything up to date, then decides when to wake up again. The less there is to do, the less it does:
 
@@ -109,4 +109,4 @@ Brings everything up to date, then decides when to wake up again. The less there
 | Something stands on a window | 10 times per second | Every step, to check that one window |
 | Everything is still on the floor | Once per second | Once per second, or when it is time to blink |
 
-During a round it always wakes up for every step.
+During a round it always wakes up for every step. It does so afterwards, too, until the dust has settled and the raccoon is back in its corner.

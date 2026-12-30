@@ -20,7 +20,7 @@ Output goes to `%LOCALAPPDATA%\raxcoon\build`. The project may live in a synced 
 
 ## The self-test
 
-`build.ps1 -Test` also builds a second program from the same code, with [tests/selftest.asm](../tests/selftest.asm) in place of `main.asm`. It runs [the physics](physics.md) on made-up numbers: a fall at 10,000 pixels per step, a floor that rises, positions above the top of the screen. It makes up windows too, and checks landing on them, riding on them, falling off them, and what happens when there are too many. It also draws a tiny test sprite into memory, both ways round, and checks the corners. Then it plays rounds of [the game](game.md): one it wins, one it loses, and a thousand more to see that the snack never turns up in a silly place. Last, it walks [the brain](brain.md) through every state, two minutes of waiting included, and checks that the feet touch the ground in every picture. It also checks [the home-made sounds](sound.md), and that the right one starts at the right step. It listens instead of playing them. It opens no window. If a check fails, the build says which one.
+`build.ps1 -Test` also builds a second program from the same code, with [tests/selftest.asm](../tests/selftest.asm) in place of `main.asm`. It runs [the physics](physics.md) on made-up numbers: a fall at 10,000 pixels per step, a floor that rises, positions above the top of the screen. It makes up windows too, and checks landing on them, riding on them, falling off them, and what happens when there are too many. It also draws a tiny test sprite into memory, both ways round, and checks the corners. Then it plays rounds of [the game](game.md): one it wins, one it loses, and a thousand more to see that the snack never turns up in a silly place. It wins every night, wears out boxes, bounces, rides the conveyor belt and shakes a window that does not exist. Last, it walks [the brain](brain.md) through every state, two minutes of waiting included, and checks that the feet touch the ground in every picture. It also checks [the home-made sounds](sound.md), and that the right one starts at the right step. It listens instead of playing them. It opens no window. If a check fails, the build says which one.
 
 It is a separate program so that no test code ends up inside the raccoon.
 
@@ -38,7 +38,7 @@ A program is made of itself and the DLLs it asks for. Windows looks for those ne
 
 ## The sandbox
 
-Every push to `main` starts twenty new Windows virtual machines at GitHub, one for each check and build. Each one runs the self-test first. Each machine is deleted afterwards.
+Every push to `main` starts 22 new Windows virtual machines at GitHub, one for each check and build. Each one runs the self-test first. Each machine is deleted afterwards.
 
 **Behaviour.** With an ordinary window underneath, it checks that the pet:
 
@@ -66,9 +66,11 @@ It also takes every recording out of the `.exe` and lets Windows unpack it. And 
 
 **Poses.** It keeps looking at the raccoon on the screen and compares what it sees with every drawing, in both directions. The raccoon must wave its arms on the way down, lie flat for a moment, and then stand there blinking and glancing, with its feet on the floor in every picture. Pushed onto the box, it must sit. The flop has to come within a tenth of a second of the picture.
 
-**Win.** It plays a round the way a person did. It chooses Play, pushes the box into the raccoon a little above the floor, and holds it for 4 seconds. The raccoon must stay. Then it lifts the raccoon to the snack and lets go. About two seconds later the raccoon hops off, and must get back on within a second when the box comes again. Then the robot waits for the raccoon to find the bin. It reads the countdown from the screen, dot by dot, and the sign has to say YAY. The sounds have to tell the same story: play, hop, grab, yay, and steps 0.27 seconds apart.
+**Win.** It plays a round the way a person did. It chooses Play, pushes the box into the raccoon a little above the floor, and holds it for 4 seconds. The raccoon must stay. Then it lifts the raccoon to the snack and lets go. About two seconds later the raccoon hops off, and must get back on within a second when the box comes again. Then the robot waits for the raccoon to find the bin. It reads the countdown from the screen, dot by dot, and the sign has to say YAY. The box must fold up, the bin must leave, and the raccoon must go to sleep in a corner. Nothing may come back. The sounds have to tell the same story: play, hop, grab, yay, two rustles for the box and the nap, and steps 0.27 seconds apart.
 
-**Lose.** It chooses Play and then does nothing. The raccoon must walk at 120 pixels per second, turn at the sides, face the way it goes, and move its feet. Opening the menu must pause the round. After 60 seconds, not counting that pause, the sign has to say AWW. Then the snack and the bin must leave, and the raccoon must come to rest.
+**Lose.** It chooses Play and then does nothing. The raccoon must walk at 120 pixels per second, turn at the sides, face the way it goes, and move its feet. Opening the menu must pause the round. After 60 seconds, not counting that pause, the sign has to say AWW. Then everything must be cleaned up, as after a win.
+
+**Nights.** It wins the first night and looks for the second one in the menu. There it holds the raccoon up until the box falls apart, which must take 5 seconds and show all three stages of soggy. A dry box must follow after 5 more. Then it delivers both doughnuts, reads 1/2 on the way, and goes on to the third night. It shakes a real window until the raccoon jumps, and the doughnut must come lower. It catches the raccoon with a small window, which must bounce it more than 330 pixels high. Last, it drops the raccoon on a wide window and measures the conveyor belt: 360 pixels per second.
 
 **Tray.** With real clicks on the real taskbar, it checks that:
 
@@ -85,7 +87,7 @@ It also takes every recording out of the `.exe` and lets Windows unpack it. And 
 
 ### How to listen without ears
 
-These machines have no loudspeakers. So Poses, Win, Lose, Tray and Stays use a second raccoon, made of the same parts, that is allowed to load a DLL from its own folder. There it finds a stand-in for `winmm.dll`, the part of Windows that plays sounds. The stand-in comes from [tests/ears.asm](../tests/ears.asm), and it writes down what it was asked to play, and when. The other checks use the real raccoon and the real `winmm.dll`.
+These machines have no loudspeakers. So Poses, Win, Lose, Nights, Tray and Stays use a second raccoon, made of the same parts, that is allowed to load a DLL from its own folder. There it finds a stand-in for `winmm.dll`, the part of Windows that plays sounds. The stand-in comes from [tests/ears.asm](../tests/ears.asm), and it writes down what it was asked to play, and when. The other checks use the real raccoon and the real `winmm.dll`.
 
 All except Frozen also save a picture of what they saw. Open the run in the Actions tab and download one of the `desktop` files. Win also saves the three home-made sounds, and checks that headphones are kept awake during the round and left alone afterwards.
 

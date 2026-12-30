@@ -7,7 +7,7 @@ Source: [src/sprites.asm](../src/sprites.asm). Drawings: the text files in [spri
 ## From drawing to screen
 
 1. **The drawing** is a text file, 32 letters across and 32 down. Each letter is a colour from the palette, and a dot is see-through.
-2. **The build** runs `tools/sprites.ps1`, which packs the drawing. Neighbouring pixels are often the same, so instead of every pixel it writes "this colour, so many times". The colour goes in one half of a byte and the count in the other. All 14 drawings together take 3,833 bytes. Stored as full colours, they would take 57,344.
+2. **The build** runs `tools/sprites.ps1`, which packs the drawing. Neighbouring pixels are often the same, so instead of every pixel it writes "this colour, so many times". The colour goes in one half of a byte and the count in the other. All 18 drawings together take 4,485 bytes. Stored as full colours, they would take 73,728.
 3. **The program** unpacks it with `drawSprite`, at twice its size, because 32 pixels is tiny on a modern screen.
 
 ## Change the raccoon
@@ -54,6 +54,6 @@ To mirror a sprite, it fills each row from the other end. There is no second set
 - **Output:** none
 - **Calls:** nothing
 
-Writes the countdown, YAY or AWW on [the bin's](game.md) sign. The font is in the same file. It has 13 characters, because those are all the game says, and each one is 3 by 5 dots packed into 2 bytes.
+Writes on [the bin's](game.md) sign: the countdown, the night, how many snacks are done, YAY or AWW. The font is in the same file. It has 15 characters, because those are all the game says, and each one is 3 by 5 dots packed into 2 bytes.
 
-The text is a list of numbers: first how many letters, then which ones. 0 to 9 are the digits, 10 is A, 11 is W and 12 is Y.
+The text is a list of numbers: first how many letters, then which ones. 0 to 9 are the digits, 10 is A, 11 is W, 12 is Y, 13 is N and 14 is the stroke in 1/2.

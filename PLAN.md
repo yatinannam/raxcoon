@@ -21,17 +21,20 @@ I have never written assembly, and learning it is half the point.
 
 A round lasts 60 seconds and starts from "Play" in the tray menu.
 
-- Snacks appear at different heights on the desktop.
+- There are seven nights. Each wants more snacks than the last or adds a strange new rule. Win one to reach the next.
+- Snacks appear one at a time, at different heights on the desktop.
 - The raccoon walks along window tops, turns at walls and falls off edges.
 - The player drags a window to make a bridge, catch a fall, or lift the raccoon like an elevator.
-- The raccoon scores by carrying snacks back to its bin on the taskbar. A long fall makes it drop one.
-- If few windows are open, the game adds cardboard boxes of its own to drag.
+- The raccoon carries snacks back to its bin on the taskbar.
+- The game adds a cardboard box of its own to drag.
+- When a round is over, everything goes away and the raccoon takes a nap.
 
 Decisions, and why:
 
 - **The player moves windows and never steers the raccoon.** Steering would need the keyboard, and so would take focus from other apps.
 - **It stays a pet between rounds.**
-- **The best score is forgotten on quit.** Remembering it would mean writing to the PC. Revisit once the game is fun.
+- **The night you reached is forgotten on quit.** Remembering it would mean writing to the PC. Revisit once the game is fun.
+- **No free elevator.** A box that carries the raccoon for ever wins every round. So from night 2 on, boxes fall apart.
 
 ## Rules
 
@@ -39,7 +42,7 @@ Decisions, and why:
 - **Windows only.** Windows 10 and 11, x64. No WSL, no Linux tools.
 - **Assembly only** for the program. PowerShell is allowed for build, sprite conversion and test scripts.
 - **No C runtime and no third-party libraries.** Link with `/NODEFAULTLIB`.
-- **Size target:** under 20 KB for the release `.exe`, not counting recorded sounds, and under 50 KB for those. Print both on every build. This is a goal, not a measured fact, so report the real number. One exception, agreed on 30 December 2026: the icon may go about 2.5 KB over it.
+- **Size target:** under 20 KB for the release `.exe`, not counting recorded sounds, and under 50 KB for those. Print both on every build. This is a goal, not a measured fact, so report the real number. Two exceptions, agreed on 30 December 2026: the icon may go about 2.5 KB over it, and so may the seven nights, by as much as they need. With three nights it is 25,632 bytes. Report the real size after each milestone.
 - **CPU target:** under 1% while walking, near 0% while asleep.
 - **Never run as administrator.**
 - **Only listed Windows functions.** `src/allowed-imports.txt` names every function the program may use. The build fails and deletes the `.exe` if it finds another. Never list `LoadLibrary` or `GetProcAddress`, and never use the raw `syscall` instruction, because both get around the list.
@@ -82,7 +85,8 @@ raxcoon/
     sprites.asm        frame lookup, scaling, flipping
     tray.asm           tray icon and menu
     box.asm            the cardboard box, and dragging it
-    game.asm           rounds, snacks, bin, timer and score
+    game.asm           rounds, snacks, bin and timer
+    nights.asm         what is different every night
     sound.asm          makes some sounds, and plays all of them
     win64.inc          constants, structures, macros
     pet.inc            facts about the raccoon and box that several files need
@@ -220,12 +224,15 @@ What the first recorded round with a real player showed. The box keeps up with t
 
 Done when: a robot that plays the way I did gets through a round without any of my complaints.
 
-### 6. The full game, then personality
+### 6. Seven Nights, then personality
 
-- **6a.** Several snacks, score, snacks dropped after a long fall, and more boxes when few windows are open.
-- **6b.** Between rounds: random walks, sitting on window corners, chasing a nearby cursor, and sleeping after two minutes without input. Wakes with a stretch when the user returns.
+One doughnut and one box became boring after a few rounds, and when a round was over, everything just stayed there. So every night gets a twist, and every round gets an ending.
 
-Done when: all states can be reached, and it is never stuck in one for an hour-long run except sleep.
+- **6a.** A clean ending, and three nights. Night 1: just the doughnut. Night 2: boxes get soggy. Night 3: windows have powers. A small one is a trampoline, a wide one a conveyor belt, and shaking one is an earthquake.
+- **6b.** Four more nights, one at a time. Night 4: portals. Night 5: a flood. Night 6: gravity turns upside down. Night 7: a time loop, with the raccoon's own earlier rounds as ghosts. The order and the ideas can change after playing the first three.
+- **6c.** Between rounds: random walks, sitting on window corners, chasing a nearby cursor, and sleeping after two minutes without input. Wakes with a stretch when the user returns.
+
+Done when: every night can be won and lost, nothing of a round is left after it, all states can be reached, and it is never stuck in one for an hour-long run except sleep.
 
 ### 7. Pick up and throw
 
@@ -247,7 +254,7 @@ Done when: a clean clone builds with one command.
 
 ### Ideas for later, not now
 
-Climbing window sides, stealing a dropped file icon as a pretend toy (never touch the real file), several raccoons, seasonal hats.
+A raccoon that eats windows (only in our own pictures), hide and seek behind windows, a searchlight to avoid, a doughnut that runs away, a robot vacuum, dropping the snack after a long fall, climbing window sides, stealing a dropped file icon as a pretend toy (never touch the real file), several raccoons, seasonal hats.
 
 ## Testing
 
@@ -277,3 +284,4 @@ Desktop pets are an old idea. The eSheep remake, for example, already falls to t
 - [x] 5b. Make some noise
 - [x] 5c. Listen to the player
 - [x] 5d. A face: the icon, and the name in the README
+- [x] 6a. A clean ending, and nights 1 to 3

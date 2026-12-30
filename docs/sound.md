@@ -1,6 +1,6 @@
 # sound.asm
 
-Source: [src/sound.asm](../src/sound.asm). Recordings: [sounds](../sounds). Uses [win64.inc](win64.md), [box.asm](box.md) and [game.asm](game.md). Called by [main.asm](main.md), [physics.asm](physics.md), [brain.asm](brain.md), [box.asm](box.md), [game.asm](game.md) and [tray.asm](tray.md).
+Source: [src/sound.asm](../src/sound.asm). Recordings: [sounds](../sounds). Uses [win64.inc](win64.md), [box.asm](box.md) and [game.asm](game.md). Called by [main.asm](main.md), [physics.asm](physics.md), [brain.asm](brain.md), [box.asm](box.md), [game.asm](game.md), [nights.asm](nights.md) and [tray.asm](tray.md).
 
 What the raccoon sounds like. Eight sounds are recordings. Three are made by the program itself.
 
@@ -10,14 +10,14 @@ In the order of their numbers in `pet.inc`.
 
 | Sound | When | Made of |
 |---|---|---|
-| `SOUND_STEP1`, `SOUND_STEP2` | Each foot, during a round | Arithmetic |
-| `SOUND_NAP` | It lies down to sleep, once | `nap.wav`, a piece of cloth |
+| `SOUND_STEP1`, `SOUND_STEP2` | Each foot, during a round and on the way to bed | Arithmetic |
+| `SOUND_NAP` | It lies down to sleep, once. Also when a box folds up, and when a snack lands in the bin but the night wants more | `nap.wav`, a piece of cloth |
 | `SOUND_FALL` | It has been falling for a quarter of a second | `fall.wav`, a real baby raccoon |
-| `SOUND_BOX` | The box hits the ground | `box.wav`, a book being closed |
+| `SOUND_BOX` | The box hits the ground. Also [an earthquake](nights.md#windows-with-powers) | `box.wav`, a book being closed |
 | `SOUND_LAND` | The raccoon hits the ground | Arithmetic |
-| `SOUND_HOP` | It sits down on the box | `hop.wav`, a book being put down |
+| `SOUND_HOP` | It sits down on the box, or bounces off a small window | `hop.wav`, a book being put down |
 | `SOUND_GRAB` | It gets the doughnut | `grab.wav`, steel drums |
-| `SOUND_YAY` | The doughnut is in the bin | `yay.wav`, steel drums |
+| `SOUND_YAY` | The last doughnut is in the bin | `yay.wav`, steel drums |
 | `SOUND_AWW` | The minute is over | `aww.wav`, plucked strings |
 | `SOUND_PLAY` | You choose Play | `play.wav`, plucked strings |
 

@@ -15,10 +15,12 @@ The raccoon is always in one state. This table picks the next one, 60 times per 
 | landing | | at the end of the film | still landing |
 | anything | undisturbed for two minutes | | sleeping |
 | anything | on a box | bored of it | sitting |
-| anything | in a round | | walking |
+| anything | in a round, or on its way to bed | | walking |
 | anything | | | idle |
 
 In the program, each line is four bytes. Every fact, such as "in the air", is one bit.
+
+After [a round](game.md) it does not wait two minutes to sleep. Once it is back in its corner, `game.asm` winds the clock forward.
 
 ## The films
 

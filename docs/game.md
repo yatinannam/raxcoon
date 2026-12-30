@@ -1,18 +1,19 @@
 # game.asm
 
-Source: [src/game.asm](../src/game.asm). Uses [win64.inc](win64.md), [physics.asm](physics.md), [box.asm](box.md), [window.asm](window.md), [sprites.asm](sprites.md), [brain.asm](brain.md), [sound.asm](sound.md) and [clock.asm](clock.md). Called by [main.asm](main.md), [tray.asm](tray.md) and [physics.asm](physics.md).
+Source: [src/game.asm](../src/game.asm). Uses [win64.inc](win64.md), [physics.asm](physics.md), [box.asm](box.md), [nights.asm](nights.md), [window.asm](window.md), [sprites.asm](sprites.md), [brain.asm](brain.md), [sound.asm](sound.md) and [clock.asm](clock.md). Called by [main.asm](main.md), [tray.asm](tray.md) and [physics.asm](physics.md).
 
-Trash Night: one raccoon, one snack, one bin, 60 seconds.
+Trash Night: one raccoon, some snacks, one bin, 60 seconds.
 
 ![The raccoon, with a doughnut on its head, walking toward a bin with a sign that says 42](round.png)
 
 ## How a round goes
 
-1. You choose Play in [the tray menu](tray.md). A snack appears somewhere in the upper half of the screen. The bin appears on the taskbar, on the other side.
+1. You choose Play in [the tray menu](tray.md). The bin appears on the taskbar, at the left or the right. A snack appears in the upper half of the screen, on the other side. The sign says which night it is, such as N1.
 2. The raccoon walks by itself. It turns around at the side of the screen, and walks straight off the edge of a window.
 3. If it touches the snack, it carries it on its head.
-4. If it touches the bin with the snack, you win, and the sign says YAY. If a minute passes first, the sign says AWW.
-5. After 4 seconds, the bin packs up and leaves.
+4. If it touches the bin with the snack, that one is done. When [the night](nights.md) wants more, the sign says how far you are, such as 1/2, and the next snack appears.
+5. With the last one in the bin you win, and the sign says YAY. Next time comes the next night. If a minute passes first, the sign says AWW, and you can try the same night again.
+6. The snack is gone at once, and the box in a puff of dust. After 4 seconds the bin leaves, too. The raccoon walks to the nearer side of the screen and naps.
 
 Opening the tray menu pauses the round. Choosing Play again starts a new one.
 
@@ -29,6 +30,9 @@ They are all at the top of the file, and they decide whether the game is fun. Ch
 | `SIT_STEPS` | 120 | The raccoon sits on a box that nobody holds for 2 seconds, then walks off |
 | `BORED_STEPS` | 180 | After that it ignores the box for 3 seconds, unless you pick the box up |
 | `WALK_SPEED` | 2 | 120 pixels per second |
+| `BELT_SPEED` | 4 | On top of that, on a wide window in a night when [windows have powers](nights.md#windows-with-powers) |
+| `MESSAGE_STEPS` | 90 | How long the sign says something other than the seconds |
+| `NAP_SOON` | 60 | Back in its corner, it looks around for a second before it sleeps |
 | `REACH` | 40 | How close counts as touching, in pixels |
 
 `CARRY_SPEED`, the speed limit for a box with a raccoon on it, is in [box.asm](box.md).
@@ -45,9 +49,17 @@ Prepares the snack and the bin when the program starts, without showing them.
 
 - **Inputs:** none
 - **Output:** none
-- **Calls:** `nextRandom`, `showSeconds`, `showActor` in [window.asm](window.md), `ShowWindow`, `bringBox` in [box.asm](box.md), `playSound` in [sound.asm](sound.md)
+- **Calls:** `startNight` in [nights.asm](nights.md), `nextRandom`, `holdSign`, `placeSnack`, `showActor` in [window.asm](window.md), `ShowWindow`, `bringBox` in [box.asm](box.md), `playSound` in [sound.asm](sound.md)
 
-Puts everything in place and starts the clock.
+Puts everything in place and starts the clock. Every round begins with a new, dry box.
+
+## placeSnack
+
+- **Inputs:** the bin
+- **Output:** the snack
+- **Calls:** `nextRandom`
+
+Hangs a snack in the upper half of the screen, on the side where the bin is not.
 
 ## nextRandom
 
@@ -61,21 +73,33 @@ Stirs a number with itself, three times. The method is called xorshift. It is no
 
 - **Inputs:** `ecx` = steps to take
 - **Output:** the raccoon
-- **Calls:** `keepOnScreen` in [physics.asm](physics.md)
+- **Calls:** `powerUnderfoot` in [nights.asm](nights.md), `keepOnScreen` in [physics.asm](physics.md), `moveToward` in [box.asm](box.md)
 
 Moves the raccoon sideways, if [the brain](brain.md) says it is walking, and keeps track of its patience with the box. While you hold the box, its patience does not run out. It does not check for edges. [physics.asm](physics.md) notices when there is nothing left to stand on.
+
+`flight` remembers how fast it moves to the side in the air. Usually that is 0, and it falls straight down. After a trampoline or a conveyor belt it is not.
+
+After a round, `homeward` is 1. Then the raccoon walks to the nearer side of the screen, and `walkPet` tells [the brain](brain.md) that almost two quiet minutes have passed. So it falls asleep a second later.
 
 ## updateGame
 
 - **Inputs:** `ecx` = steps taken
 - **Output:** none
-- **Calls:** `showSeconds`, `isNear`, `showActor` in [window.asm](window.md), `ShowWindow`, `playSound` in [sound.asm](sound.md)
+- **Calls:** `showSeconds`, `isNear`, `placeSnack`, `holdSign`, `nextNight` in [nights.asm](nights.md), `foldBox` in [box.asm](box.md), `showActor` in [window.asm](window.md), `ShowWindow`, `playSound` in [sound.asm](sound.md)
 
-The referee. Counts down, notices who touched what, and ends the round.
+The referee. Counts down, notices who touched what, counts the snacks, and ends the round.
+
+## holdSign
+
+- **Inputs:** `signText`
+- **Output:** the bin
+- **Calls:** nothing
+
+Lets the sign say something else for a second and a half. Then the countdown is back.
 
 ## showSeconds
 
-- **Inputs:** `stepsLeft`
+- **Inputs:** `stepsLeft`, `messageLeft`
 - **Output:** the bin
 - **Calls:** nothing
 
