@@ -8,9 +8,13 @@ The icon near the clock, and its menu with Play, Sound and Quit. Quit is the way
 
 - **Inputs:** none
 - **Output:** 0 in `eax` if anything failed
-- **Calls:** `RegisterWindowMessageA`, `CreatePopupMenu`, `AppendMenuA`, `openWindow`, `LoadIconA`, `Shell_NotifyIconA`
+- **Calls:** `RegisterWindowMessageA`, `CreatePopupMenu`, `AppendMenuA`, `openWindow`, `GetSystemMetrics`, `LoadImageA`, `Shell_NotifyIconA`
 
 Builds the menu, opens a hidden window, and adds the icon.
+
+![The face of the raccoon, enlarged](icon.png)
+
+The face is [drawn separately for small sizes](sprites.md#the-icon). So `createTray` first asks how large an icon near the clock is, usually 16 pixels, and then loads the one that fits.
 
 Why a second window? A menu only closes properly if its window has focus, and the pet must never take focus. So the menu belongs to a window that is never shown.
 

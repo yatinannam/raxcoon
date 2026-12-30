@@ -2,6 +2,9 @@
 // 1 is the number Windows looks for, and 24 means "this is a manifest".
 1 24 "raxcoon.manifest"
 
+// The icon. The build makes this file from the drawings in sprites/icon.
+1 ICON "raxcoon.ico"
+
 // The recordings. The numbers are the ones in pet.inc. Where the sounds come
 // from is written down in docs/sound.md.
 3  WAVE "../sounds/nap.wav"

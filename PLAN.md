@@ -39,7 +39,7 @@ Decisions, and why:
 - **Windows only.** Windows 10 and 11, x64. No WSL, no Linux tools.
 - **Assembly only** for the program. PowerShell is allowed for build, sprite conversion and test scripts.
 - **No C runtime and no third-party libraries.** Link with `/NODEFAULTLIB`.
-- **Size target:** under 20 KB for the release `.exe`, not counting recorded sounds, and under 50 KB for those. Print both on every build. This is a goal, not a measured fact, so report the real number.
+- **Size target:** under 20 KB for the release `.exe`, not counting recorded sounds, and under 50 KB for those. Print both on every build. This is a goal, not a measured fact, so report the real number. One exception, agreed on 30 December 2026: the icon may go about 2.5 KB over it.
 - **CPU target:** under 1% while walking, near 0% while asleep.
 - **Never run as administrator.**
 - **Only listed Windows functions.** `src/allowed-imports.txt` names every function the program may use. The build fails and deletes the `.exe` if it finds another. Never list `LoadLibrary` or `GetProcAddress`, and never use the raw `syscall` instruction, because both get around the list.
@@ -276,3 +276,4 @@ Desktop pets are an old idea. The eSheep remake, for example, already falls to t
 - [x] 5. Become a raccoon
 - [x] 5b. Make some noise
 - [x] 5c. Listen to the player
+- [x] 5d. A face: the icon, and the name in the README

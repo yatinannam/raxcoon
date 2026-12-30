@@ -1214,6 +1214,19 @@ function Show-Icon {
     Wait-Briefly 1500
 }
 
+# How many dots have the pink of the raccoon's ears? Windows' own plain icon has
+# none, and neither has the taskbar.
+function Measure-Pink($Image) {
+    $count = 0
+    for ($y = 0; $y -lt $Image.Height; $y++) {
+        for ($x = 0; $x -lt $Image.Width; $x++) {
+            $dot = $Image.GetPixel($x, $y)
+            if ($dot.A -eq 255 -and [Math]::Abs($dot.R - 0xD9) + [Math]::Abs($dot.G - 0x9A) + [Math]::Abs($dot.B - 0x9A) -lt 24) { $count++ }
+        }
+    }
+    $count
+}
+
 function Test-MenuOpen {
     $menu = [Native]::FindWindow('#32768', [NullString]::Value)
     $menu -ne [IntPtr]::Zero -and [Native]::IsWindowVisible($menu)
@@ -1233,7 +1246,15 @@ function Test-Tray($Path) {
         Assert (-not [Native]::IsWindowVisible($window)) 'The hidden tray window is visible.'
         Assert (Get-IconRect $window) 'There is no icon near the clock.'
 
+        $inFolder = Measure-Pink ([System.Drawing.Icon]::ExtractAssociatedIcon($Path).ToBitmap())
+        Assert ($inFolder -gt 10) 'The .exe does not have the face of the raccoon.'
         Show-Icon
+        $rect = Get-IconRect $window
+        $image = New-Object System.Drawing.Bitmap ($rect.Right - $rect.Left), ($rect.Bottom - $rect.Top)
+        [System.Drawing.Graphics]::FromImage($image).CopyFromScreen($rect.Left, $rect.Top, 0, 0, $image.Size)
+        $nearClock = Measure-Pink $image
+        Assert ($nearClock -ge 4) "The icon near the clock is not the raccoon: $nearClock pink dots."
+        Write-Host "Face    in the folder and near the clock, with $inFolder and $nearClock dots of pink ear"
         Open-Menu $window
         Assert ([Native]::GetForegroundWindow() -eq $window) 'The menu opened without focus, so it would not close properly.'
         if ($Screenshot) { $null = Save-Desktop $Screenshot }

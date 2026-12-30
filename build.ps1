@@ -130,12 +130,12 @@ function Invoke-Linker($Target, $Inputs, $Extra) {
     Assert-AllowedImports $tools.Dumpbin $Target (Join-Path $src 'allowed-imports.txt')
 }
 
-& (Join-Path $PSScriptRoot 'tools\sprites.ps1') -Out (Join-Path $out 'sprites.inc')
+& (Join-Path $PSScriptRoot 'tools\sprites.ps1') -Out (Join-Path $out 'sprites.inc') -Icon (Join-Path $out 'raxcoon.ico')
 
 $objects = Get-ChildItem $src -Filter *.asm | ForEach-Object { Invoke-Assembler $_ }
 
 $resources = Join-Path $out 'raxcoon.res'
-& $tools.Rc /nologo "/fo$resources" (Join-Path $src 'raxcoon.rc') | Out-Host
+& $tools.Rc /nologo "/i$out" "/fo$resources" (Join-Path $src 'raxcoon.rc') | Out-Host
 if ($LASTEXITCODE -ne 0) { throw 'Compiling resources failed.' }
 
 Write-Host ''

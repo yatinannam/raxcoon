@@ -7,7 +7,7 @@ Scripts: [build.ps1](../build.ps1), [tools/sprites.ps1](../tools/sprites.ps1), [
 1. Finds the assembler, linker and Windows SDK.
 2. Turns [the drawings](sprites.md) into data.
 3. Assembles every `.asm` file in `src`. Warnings count as errors.
-4. Compiles `raxcoon.rc`, which puts the manifest and [the recordings](sound.md) inside the `.exe`.
+4. Compiles `raxcoon.rc`, which puts the manifest, [the icon](sprites.md#the-icon) and [the recordings](sound.md) inside the `.exe`.
 5. Links everything with no C runtime.
 6. Runs the permission check below.
 7. Prints the size, with and without the recordings.
@@ -72,6 +72,7 @@ It also takes every recording out of the `.exe` and lets Windows unpack it. And 
 
 **Tray.** With real clicks on the real taskbar, it checks that:
 
+- the icon is the face of the raccoon, in the folder and near the clock
 - right-clicking the icon opens the menu, and clicking elsewhere closes it
 - Sound goes off and on again, and its check mark too
 - a second copy leaves at once, with exit code 3, and the first one stays

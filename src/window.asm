@@ -63,7 +63,7 @@ openWindow PROC FRAME
     mov     windowClass.lpszClassName, rcx
     mov     windowClass.lpfnWndProc, rdx
     mov     windowClass.cbSize, SIZEOF WNDCLASSEX
-    WINCALL GetModuleHandleA, 0
+    lea     rax, __ImageBase
     mov     windowClass.hInstance, rax
     WINCALL LoadCursorA, 0, IDC_ARROW
     mov     windowClass.hCursor, rax

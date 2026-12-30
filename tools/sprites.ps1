@@ -5,8 +5,13 @@
     Each drawing is a text file with one letter per pixel, 32 across and 32
     down. sprites\palette.txt says which colour each letter is.
     build.ps1 runs this for you.
+
+    The drawings in sprites\icon are 16, 24 and 32 letters wide. They become the
+    icon of the program.
 .PARAMETER Out
     Where to write the assembler file.
+.PARAMETER Icon
+    Where to write the icon.
 .PARAMETER Picture
     Write an enlarged picture of one drawing here instead, as a .png, to see
     what you are doing.
@@ -17,6 +22,7 @@
 #>
 param(
     [Parameter(Mandatory, ParameterSetName = 'Assembler')][string]$Out,
+    [Parameter(Mandatory, ParameterSetName = 'Assembler')][string]$Icon,
     [Parameter(Mandatory, ParameterSetName = 'Picture')][string]$Picture,
     [Parameter(ParameterSetName = 'Picture')][string]$Name = 'idle'
 )
@@ -43,7 +49,7 @@ foreach ($line in Read-Lines (Join-Path $folder 'palette.txt')) {
 if ($colours.Count -gt 16) { throw "palette.txt: $($colours.Count - 1) colours, but there is room for 15." }
 
 # Returns the rows of a drawing, after checking every letter.
-function Read-Sprite($File) {
+function Read-Sprite($File, $Size = $size) {
     $rows = @(Read-Lines $File.FullName)
     if ($rows.Count -ne $size) { throw "$($File.Name): $($rows.Count) rows, expected $size." }
     for ($y = 0; $y -lt $size; $y++) {
@@ -55,8 +61,8 @@ function Read-Sprite($File) {
     $rows
 }
 
+Add-Type -AssemblyName System.Drawing
 if ($Picture) {
-    Add-Type -AssemblyName System.Drawing
     $rows = Read-Sprite (Get-Item (Join-Path $folder "$Name.txt"))
     $zoom = 8
     $image = New-Object System.Drawing.Bitmap ($size * $zoom), ($size * $zoom)
@@ -109,3 +115,67 @@ foreach ($file in Get-ChildItem $folder -Filter *.txt | Where-Object { $_.Name -
 }
 Set-Content $Out $text -Encoding ascii
 Write-Host ('Packed  {0} drawings into {1:N0} bytes' -f $drawings, $total)
+
+# One picture inside the icon, as a .png with 16 colours. Two pixels fit in one
+# byte. Each letter becomes a block of $Zoom by $Zoom pixels.
+function ConvertTo-Png($Rows, $Zoom) {
+    $width = $Rows.Count * $Zoom
+    $image = New-Object System.Drawing.Bitmap $width, $width, ([System.Drawing.Imaging.PixelFormat]::Format4bppIndexed)
+    $table = $image.Palette
+    for ($i = 0; $i -lt $table.Entries.Count; $i++) {
+        $colour = if ($i -lt $colours.Count) { $colours[$i] } else { $colours[0] }
+        $table.Entries[$i] = [System.Drawing.Color]::FromArgb([Convert]::ToInt32($colour, 16))
+    }
+    $image.Palette = $table
+    $area = New-Object System.Drawing.Rectangle 0, 0, $width, $width
+    $data = $image.LockBits($area, [System.Drawing.Imaging.ImageLockMode]::WriteOnly, $image.PixelFormat)
+    for ($y = 0; $y -lt $width; $y++) {
+        $line = $Rows[[Math]::Floor($y / $Zoom)]
+        $bytes = New-Object byte[] ($width / 2)
+        for ($x = 0; $x -lt $width; $x += 2) {
+            $left = $numbers[$line[[Math]::Floor($x / $Zoom)]]
+            $right = $numbers[$line[[Math]::Floor(($x + 1) / $Zoom)]]
+            $bytes[$x / 2] = 16 * $left + $right
+        }
+        [System.Runtime.InteropServices.Marshal]::Copy($bytes, 0, [IntPtr]::Add($data.Scan0, $y * $data.Stride), $bytes.Length)
+    }
+    $image.UnlockBits($data)
+    $stream = New-Object System.IO.MemoryStream
+    $image.Save($stream, [System.Drawing.Imaging.ImageFormat]::Png)
+    $image.Dispose()
+
+    # A .png is a row of parts: length, name, content and a checksum. Three of them
+    # talk about screens and printers. Nobody prints this icon, so they go.
+    $all = $stream.ToArray()
+    $kept = New-Object System.IO.MemoryStream
+    $kept.Write($all, 0, 8)
+    for ($at = 8; $at -lt $all.Length; $at += $length) {
+        $length = 12 + 256 * $all[$at + 2] + $all[$at + 3]
+        $name = [System.Text.Encoding]::ASCII.GetString($all, $at + 4, 4)
+        if ($name -cnotin 'sRGB', 'gAMA', 'pHYs') { $kept.Write($all, $at, $length) }
+    }
+    , $kept.ToArray()
+}
+
+# An .ico file is a list of pictures: how large each one is, how many bytes it
+# has and where they start. Then come the pictures. Windows picks the best one.
+$pictures = foreach ($part in @(16, 1), @(24, 1), @(32, 1), @(24, 2), @(32, 8)) {
+    $rows = Read-Sprite (Get-Item (Join-Path $folder "icon\$($part[0]).txt")) $part[0]
+    [pscustomobject]@{ Width = $part[0] * $part[1]; Bytes = ConvertTo-Png $rows $part[1] }
+}
+$file = New-Object System.IO.MemoryStream
+$writer = New-Object System.IO.BinaryWriter $file
+foreach ($number in 0, 1, $pictures.Count) { $writer.Write([uint16]$number) }
+$start = 6 + 16 * $pictures.Count
+foreach ($one in $pictures) {
+    $side = [byte]($one.Width % 256)            # there is no room for 256, so it is written as 0
+    $writer.Write([byte[]]($side, $side, 0, 0))
+    $writer.Write([uint16]1)
+    $writer.Write([uint16]4)                    # bits per pixel
+    $writer.Write([uint32]$one.Bytes.Length)
+    $writer.Write([uint32]$start)
+    $start += $one.Bytes.Length
+}
+foreach ($one in $pictures) { $writer.Write($one.Bytes) }
+[System.IO.File]::WriteAllBytes($Icon, $file.ToArray())
+Write-Host ('Icon    {0} sizes in {1:N0} bytes' -f $pictures.Count, $file.Length)

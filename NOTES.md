@@ -464,3 +464,32 @@ The next complaint was about sound: it was not always the same, and wrong in wir
 ### Your turn
 
 Look for `YOUR TURN` in `src/box.asm`, in `carryBox`. Three instructions make a doughnut heavy.
+
+## Milestone 5d: a face
+
+Code: `createTray` in [src/tray.asm](src/tray.asm), and the end of [tools/sprites.ps1](tools/sprites.ps1). Drawings: [sprites/icon](sprites/icon).
+
+### What is new
+
+**An icon is many pictures.** An `.ico` file starts with a list: this picture is 16 wide, has so many bytes and starts here. Then come the pictures. Windows looks at the list and takes the best fit. We build that file ourselves, number by number, so you can read how it is made.
+
+**Ask, then load.** `LoadIconA` always hands out the large icon, and Windows then squeezes it to fit near the clock. `LoadImageA` takes a size. So we ask Windows for the size first, and the raccoon keeps its eyes.
+
+**Six arguments.** The first four go in registers. Numbers five and six go on the stack, above the 32 bytes that every call reserves. That is why `createTray` now takes 38h bytes and not 28h.
+
+**Less.** The first picture for shared links had the name, a doughnut, a bin with a second raccoon in it, a city and a taskbar. Each was nice, and together they were noise. The eyes in the name are the joke, and a second pair of eyes ruins it. Now there is the name, and the night.
+
+### The price
+
+The first try cost 4 KB for a 2 KB icon. A program is stored in blocks of 512 bytes, and three parts of it had just spilled into a new one. A few short cuts brought all three back:
+
+| Instead of | Now | Saved |
+|---|---|---|
+| Asking Windows for our own handle | `__ImageBase`, which the linker already knows | A function, and its name in the `.exe` |
+| `mov qword ptr [rsp+20h], 0` | `and qword ptr [rsp+20h], 0` | 3 bytes, 25 times |
+| `xor rcx, rcx` | `xor ecx, ecx` | 1 byte, many times |
+| Notes for printers inside each `.png` | Nothing | 250 bytes |
+
+All but the first and the last are inside `WINCALL`, so every call got shorter at once.
+
+The price is now 2,560 bytes, and the program without its recordings is over the goal of 20 KB. Everyone agreed that a raccoon should have a face.

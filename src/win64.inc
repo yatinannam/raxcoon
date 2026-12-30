@@ -38,7 +38,8 @@ AC_SRC_ALPHA        EQU 1               ; our pixels say how solid they are
 ULW_ALPHA           EQU 2               ; use the two settings above
 
 ; ---- The icon near the clock, and its menu ---------------------------------
-IDI_APPLICATION     EQU 32512           ; the plain program icon
+IMAGE_ICON          EQU 1               ; the kind of picture we want to load
+SM_CXSMICON         EQU 49              ; ask how wide a small icon is
 NIM_ADD             EQU 0               ; add our icon
 NIM_DELETE          EQU 2               ; remove it
 NIF_MESSAGE         EQU 1               ; these three say which fields we filled in
@@ -198,16 +199,19 @@ EXTERN ExitProcess:PROC
 EXTERN FindResourceA:PROC
 EXTERN GetCursorPos:PROC
 EXTERN GetLastError:PROC
-EXTERN GetModuleHandleA:PROC
 EXTERN GetMonitorInfoA:PROC
+EXTERN GetSystemMetrics:PROC
 EXTERN GetWindowInfo:PROC
 EXTERN LoadCursorA:PROC
-EXTERN LoadIconA:PROC
+EXTERN LoadImageA:PROC
 EXTERN LoadResource:PROC
 EXTERN LockResource:PROC
 EXTERN MonitorFromWindow:PROC
 EXTERN MsgWaitForMultipleObjectsEx:PROC
 EXTERN PeekMessageA:PROC
+; The linker makes this one up: the first byte of our program in memory. Windows
+; calls that address the handle of the program.
+EXTERN __ImageBase:BYTE
 ; Like EXTERN, but the self-test may bring its own.
 EXTERNDEF waveOutClose:PROC
 EXTERNDEF waveOutOpen:PROC
@@ -278,6 +282,8 @@ WINCALL MACRO function:REQ, args:VARARG
             LOADARG r8, r8d, <arg>
         ELSEIF argIndex EQ 4
             LOADARG r9, r9d, <arg>
+        ELSEIFIDN <arg>, <0>            ; "and" with 0 is 0, and 3 bytes shorter
+            and     qword ptr [rsp + (argIndex - 1) * 8], 0
         ELSE
             mov     qword ptr [rsp + (argIndex - 1) * 8], arg
         ENDIF
@@ -314,9 +320,9 @@ LOADARG MACRO register:REQ, lower:REQ, value:REQ
     IF addrAt EQ 1
         target SUBSTR <value>, 6
         lea     register, target
-    ELSE
+    ELSEIFDIFI <value>, <register>      ; it may be there already
         IFIDN <value>, <0>
-            xor     register, register
+            xor     lower, lower        ; clears the upper half, too
         ELSE
             isNumber = 0
             IF (OPATTR(value)) EQ 24h   ; MASM's word for "nothing but a number"

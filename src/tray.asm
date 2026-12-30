@@ -16,6 +16,7 @@ WM_TRAYICON     EQU WM_APP + 1          ; our own message: the icon was used
 MENU_QUIT       EQU 1                   ; our own numbers for the menu's lines
 MENU_PLAY       EQU 2
 MENU_SOUND      EQU 3
+OUR_ICON        EQU 1                   ; its number in raxcoon.rc
 
 .const
 
@@ -51,8 +52,8 @@ mouseY          DWORD ?                 ; GetCursorPos fills in both at once
 ; Changes: rcx, rdx, r8 to r11, xmm0 to xmm5, flags, and the data above
 ; ----------------------------------------------------------------------------
 createTray PROC FRAME
-    sub     rsp, 28h
-    .allocstack 28h
+    sub     rsp, 38h                    ; LoadImageA takes 6 arguments
+    .allocstack 38h
     .endprolog
 
     ; If the taskbar crashes and restarts, it forgets every icon and then sends
@@ -95,8 +96,17 @@ createTray PROC FRAME
     mov     trayIcon.uID, 1
     mov     trayIcon.uFlags, NIF_MESSAGE or NIF_ICON or NIF_TIP
     mov     trayIcon.uCallbackMessage, WM_TRAYICON
-    WINCALL LoadIconA, 0, IDI_APPLICATION       ; a stand-in until there is art
+
+    ; Our face is in the .exe in several sizes. Ask for exactly the one that fits
+    ; here. Otherwise Windows takes the large one and squeezes it, and at 16
+    ; pixels a squeezed raccoon is a smudge.
+    WINCALL GetSystemMetrics, SM_CXSMICON
+    mov     r9d, eax
+    WINCALL LoadImageA, ADDR __ImageBase, OUR_ICON, IMAGE_ICON, r9, r9, 0
     mov     trayIcon.hIcon, rax
+    test    rax, rax
+    jz      done
+
     ; The tip is 8 bytes long, so the whole text fits in one register.
     mov     rax, qword ptr iconTip
     mov     qword ptr trayIcon.szTip, rax
@@ -104,7 +114,7 @@ createTray PROC FRAME
     WINCALL Shell_NotifyIconA, NIM_ADD, ADDR trayIcon
 
 done:
-    add     rsp, 28h
+    add     rsp, 38h
     ret
 createTray ENDP
 

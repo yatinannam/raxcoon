@@ -1,4 +1,9 @@
-# Raxcoon
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.gif">
+    <img src="docs/logo-light.gif" alt="Raxcoon. The two Os are the eyes of a raccoon, and they are looking around" width="564">
+  </picture>
+</h1>
 
 ![A night-time desktop. A raccoon walks off a window, rides a cardboard box up to a doughnut, and carries the doughnut to a bin](docs/trash-night.gif)
 
@@ -6,7 +11,7 @@
 
 **A raccoon moves onto your desktop. Your open windows are the level. It wants the doughnut.**
 
-Written entirely in x64 assembly. It takes about 66 KB: 3,377 bytes of raccoon pictures, 47,584 bytes of noises, and the rest is mischief.
+Written entirely in x64 assembly. It takes about 69 KB: 3,377 bytes of raccoon pictures, 2,022 bytes of icon, 47,584 bytes of noises, and the rest is mischief.
 
 ## Trash Night
 

@@ -22,6 +22,20 @@ For the others, add `-Name` and the name of the file, such as `-Name sleep1`. Wh
 
 A wrong letter or a row of the wrong length stops the build, and the message says which row.
 
+## The icon
+
+The face in [sprites/icon](../sprites/icon) is the icon of the program. There are three drawings, because a small icon is not a large one made smaller. At 16 dots there is no room for a mouth.
+
+| Drawing | Used for |
+|---|---|
+| `16.txt` | Near the clock |
+| `24.txt` | Near the clock on a large screen. Doubled to 48, in folders |
+| `32.txt` | On the desktop. Enlarged to 256, as a preview |
+
+`tools/sprites.ps1` packs them into one file, `raxcoon.ico`, and `raxcoon.rc` puts that inside the `.exe`. They use the same colours as everything else.
+
+The name in the README belongs to the same family: its two Os are these eyes. When you use it, leave space around it and put nothing next to it. It has enough going on.
+
 ## drawSprite
 
 - **Inputs:** `rcx` = address of the picture's first pixel, `rdx` = address of the sprite, `r8d` = 1 to mirror it

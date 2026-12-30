@@ -19,11 +19,11 @@ ExitProcess                 # quit
 FindResourceA               # find a recording inside our own .exe
 GetCursorPos                # open the menu at the mouse, and drag our box with it
 GetLastError                # ask why the last call went wrong
-GetModuleHandleA            # find out our own program's handle
 GetMonitorInfoA             # find out where the taskbar starts
+GetSystemMetrics            # how large icons near the clock are
 GetWindowInfo               # is that window visible, and what kind is it
 LoadCursorA                 # the normal arrow pointer
-LoadIconA                   # the plain program icon, until there is art
+LoadImageA                  # our own icon, from inside our .exe
 LoadResource                # and get hold of it
 LockResource                # and its address
 MonitorFromWindow           # find the main screen

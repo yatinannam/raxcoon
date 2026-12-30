@@ -8,7 +8,7 @@ Our see-through windows, and the pictures in them.
 
 - **Inputs:** `rcx` = address of its name, `rdx` = address of the procedure that answers its messages, `r8` = extra styles
 - **Output:** the window's handle in `rax`, or 0 if it failed
-- **Calls:** `GetModuleHandleA`, `LoadCursorA`, `RegisterClassExA`, `CreateWindowExA`
+- **Calls:** `LoadCursorA`, `RegisterClassExA`, `CreateWindowExA`
 
 Opening a window takes two steps. First describe a kind of window, called a class: its pointer, and which procedure answers its messages. Then open one of that kind.
 
