@@ -16,9 +16,9 @@ becomes
 
 ```asm
 lea     rcx, nextMessage      ; argument 1: where to put the message
-xor     rdx, rdx              ; argument 2: any window
-xor     r8, r8                ; arguments 3 and 4: any kind of message
-xor     r9, r9
+xor     edx, edx              ; argument 2: any window
+xor     r8d, r8d              ; arguments 3 and 4: any kind of message
+xor     r9d, r9d
 mov     qword ptr [rsp+20h], PM_REMOVE    ; argument 5 goes on the stack
 call    PeekMessageA
 ```
