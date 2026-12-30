@@ -13,6 +13,7 @@ EXTERN box:ACTOR                        ; in box.asm
 EXTERN boxHeld:DWORD
 EXTERN boredLeft:DWORD                  ; in game.asm
 EXTERN gameState:DWORD
+EXTERN homeward:DWORD
 EXTERN pet:ACTOR                        ; in physics.asm
 EXTERN spriteBlink:BYTE                 ; in sprites.asm
 EXTERN spriteFall1:BYTE
@@ -28,14 +29,12 @@ EXTERN spriteWalk2:BYTE
 EXTERN playSound:PROC                   ; in sound.asm
 EXTERN __ImageBase:BYTE                 ; the linker's name for our first byte
 
-SLEEP_AFTER     EQU 2 * 60 * 60         ; steps. Two minutes without excitement
-
 ; What can be true about the raccoon right now. Each fact is one bit, so that
 ; all of them fit in one register.
 IN_AIR          EQU 1
 ON_BOX          EQU 2
 BORED           EQU 4                   ; it has had enough of the box for now
-ROUND           EQU 8                   ; someone is playing
+ERRAND          EQU 8                   ; it has somewhere to go
 QUIET           EQU 16                  ; nothing has happened for a long time
 FILM_OVER       EQU 32                  ; the film got to its end just now
 
@@ -58,7 +57,7 @@ rules           RULE <ANY, IN_AIR, 0, IS_FALLING>
                 RULE <1 SHL IS_LANDING, 0, FILM_OVER, IS_LANDING>
                 RULE <ANY, QUIET, 0, IS_SLEEPING>
                 RULE <ANY, ON_BOX, BORED, IS_SITTING>
-                RULE <ANY, ROUND, 0, IS_WALKING>
+                RULE <ANY, ERRAND, 0, IS_WALKING>
                 RULE <ANY, 0, 0, IS_IDLE>
 
 ; The films. Each line is a picture, how many steps to show it, how many pixels
@@ -214,15 +213,18 @@ notOnBox:
     jle     notBored
     or      r8d, BORED
 notBored:
+    cmp     homeward, 0
+    jne     busy
     cmp     gameState, PLAYING
-    jne     noRound
-    or      r8d, ROUND
-noRound:
+    jne     notBusy
+busy:
+    or      r8d, ERRAND
+notBusy:
 
     ; Has anything happened? A round, a player with a box, or being somewhere
     ; else than the window on the screen says.
-    cmp     gameState, NO_ROUND
-    jne     awake
+    cmp     gameState, PLAYING
+    je      awake
     cmp     boxHeld, 0
     jne     awake
     mov     eax, pet.x

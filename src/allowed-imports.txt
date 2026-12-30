@@ -26,6 +26,7 @@ LoadCursorA                 # the normal arrow pointer
 LoadImageA                  # our own icon, from inside our .exe
 LoadResource                # and get hold of it
 LockResource                # and its address
+ModifyMenuA                 # say in our menu which night comes next
 MonitorFromWindow           # find the main screen
 MsgWaitForMultipleObjectsEx # sleep until the timer or a message, using no processor time
 PeekMessageA                # fetch the next message, if there is one

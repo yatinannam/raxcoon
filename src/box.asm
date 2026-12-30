@@ -18,16 +18,24 @@ EXTERN ticksPerSecond:QWORD
 EXTERN boredLeft:DWORD                  ; in game.asm
 EXTERN gameState:DWORD
 EXTERN hasSnack:DWORD
+EXTERN nightRules:DWORD                 ; in nights.asm
 EXTERN playSound:PROC                   ; in sound.asm
 EXTERN createActor:PROC                 ; in window.asm
 EXTERN showActor:PROC
 EXTERN spriteBox:BYTE                   ; in sprites.asm
+EXTERN spritePuff1:BYTE
+EXTERN spritePuff2:BYTE
+EXTERN spriteSoggy1:BYTE
+EXTERN spriteSoggy2:BYTE
 EXTERN windowsOpen:DWORD                ; in world.asm
 
 BOX_DISTANCE    EQU 160                 ; how far from the raccoon it drops
 BOX_PATIENCE    EQU 5                   ; seconds before an unneeded box leaves
 CARRY_SPEED     EQU 40                  ; pixels per step with a raccoon on it
 THUMP_SPEED     EQU 3 SHL PIXEL_SHIFT   ; falling slower than this, it lands softly
+SOGGY_LIFE      EQU 5 * 60              ; steps a soggy box carries a raccoon
+BOX_AWAY        EQU 5 * 60              ; steps until there is a new one
+PUFF_STEPS      EQU 20                  ; how long the dust takes to settle
 
 .const
 
@@ -35,12 +43,15 @@ boxName         DB "RaxcoonBox", 0
 
 .data?
 
-PUBLIC box, boxHeld
+PUBLIC box, boxHeld, boxLife, boxPuff
 
 ALIGN 8
 box             ACTOR <>
 notNeededSince  QWORD ?                 ; 0 while the box is needed
 boxHeld         DWORD ?                 ; 1 while the player holds it
+boxLife         DWORD ?                 ; steps until a soggy box falls apart
+boxPuff         DWORD ?                 ; steps until its dust has settled
+boxAway         DWORD ?                 ; steps until another one may come
 mouseX          DWORD ?                 ; GetCursorPos fills in both of these
 mouseY          DWORD ?
 grabX           DWORD ?                 ; where on the box the player took hold
@@ -69,7 +80,9 @@ createBox ENDP
 ; ----------------------------------------------------------------------------
 ; tidyBox - bring the box when it is needed, and take it away later
 ;
-; It is needed during a round, and whenever no window is open.
+; It is needed during a round, and whenever no window is open. But when one has
+; just left, give it a rest. After a round, that rest lasts until a window has
+; been open.
 ;
 ; Call this after scanWindows.
 ;
@@ -88,12 +101,14 @@ tidyBox PROC FRAME
     jne     notNeeded
 needed:
     mov     notNeededSince, 0
-    cmp     box.here, 0
-    jne     done
+    mov     eax, box.here
+    or      eax, boxAway
+    jnz     done
     call    bringBox
     jmp     done
 
 notNeeded:
+    mov     boxAway, 0
     cmp     box.here, 0
     je      done
     ; Never pull it out from under the raccoon, or out of the player's hand.
@@ -114,7 +129,8 @@ waiting:
     imul    rcx, ticksPerSecond, BOX_PATIENCE
     cmp     rax, rcx
     jl      done
-    call    hideBox
+    call    foldBox
+    mov     boxAway, 0                  ; back as soon as the windows are gone
     jmp     done
 
 stillUsed:
@@ -126,7 +142,7 @@ tidyBox ENDP
 
 
 ; ----------------------------------------------------------------------------
-; bringBox - drop the box from above the screen, next to the raccoon
+; bringBox - drop a new box from above the screen, next to the raccoon
 ;
 ; Inputs:  none
 ; Output:  none
@@ -153,6 +169,11 @@ fits:
     mov     box.standingOn, 0
     mov     box.resting, 0
     mov     box.here, 1
+    lea     rax, spriteBox
+    mov     box.sprite, rax
+    mov     boxLife, SOGGY_LIFE
+    mov     boxPuff, 0
+    mov     boxAway, 0
 
     ; Move it before showing it, or it would flash up in its old place.
     WINCALL showActor, ADDR box
@@ -163,24 +184,109 @@ bringBox ENDP
 
 
 ; ----------------------------------------------------------------------------
-; hideBox - take the box away
+; foldBox - the box is gone. A little dust is left
+;
+; The window stays for a moment, for the dust. But nobody can stand on it any
+; more, and nobody can hold it.
 ;
 ; Inputs:  none
 ; Output:  none
 ; Changes: rax, rcx, rdx, r8 to r11, xmm0 to xmm5, flags, box
 ; ----------------------------------------------------------------------------
-hideBox PROC FRAME
+foldBox PROC FRAME
     sub     rsp, 28h
     .allocstack 28h
     .endprolog
+    cmp     box.here, 0
+    je      done
     mov     box.here, 0
     mov     box.resting, 1
     mov     box.standingOn, 0
     mov     notNeededSince, 0
-    WINCALL ShowWindow, box.window, SW_HIDE
+    mov     boxPuff, PUFF_STEPS
+    mov     boxAway, BOX_AWAY
+
+    ; Out of the player's hand. ReleaseCapture calls boxProc before it returns,
+    ; and boxProc would drop a box that is held. So say first that it is not.
+    cmp     boxHeld, 0
+    je      notHeld
+    mov     boxHeld, 0
+    call    ReleaseCapture
+notHeld:
+    mov     ecx, SOUND_NAP              ; the rustle suits cardboard, too
+    call    playSound
+done:
     add     rsp, 28h
     ret
-hideBox ENDP
+foldBox ENDP
+
+
+; ----------------------------------------------------------------------------
+; changeBox - let time pass for the box: it gets soggy, folds, and stays away
+;
+; Inputs:  ecx = steps taken
+; Output:  box.sprite, and what the box is up to
+; Changes: rax, rcx, rdx, r8 to r11, xmm0 to xmm5, flags, box
+; ----------------------------------------------------------------------------
+changeBox PROC FRAME
+    sub     rsp, 28h
+    .allocstack 28h
+    .endprolog
+
+    ; ---- Waiting for a new one ----
+
+    cmp     gameState, PLAYING
+    jne     notYet                      ; see tidyBox
+    sub     boxAway, ecx
+    jns     notYet
+    mov     boxAway, 0                  ; never below, because tidyBox asks for 0
+notYet:
+
+    ; ---- The dust ----
+
+    cmp     boxPuff, 0
+    je      noDust
+    lea     rax, spritePuff1
+    lea     rdx, spritePuff2
+    cmp     boxPuff, PUFF_STEPS / 2
+    cmovle  rax, rdx
+    mov     box.sprite, rax
+    sub     boxPuff, ecx
+    jg      stillDusty
+    mov     boxPuff, 0
+    WINCALL ShowWindow, box.window, SW_HIDE
+    jmp     done
+stillDusty:
+    WINCALL showActor, ADDR box
+    jmp     done
+noDust:
+
+    ; ---- Getting soggy ----
+
+    test    nightRules, SOGGY
+    jz      done
+    cmp     box.here, 0
+    je      done
+    mov     rax, box.window
+    cmp     pet.standingOn, rax
+    jne     done                        ; it is the raccoon that wears it out
+    sub     boxLife, ecx
+    jle     fallsApart
+    lea     rax, spriteBox
+    lea     rdx, spriteSoggy1
+    cmp     boxLife, SOGGY_LIFE * 2 / 3
+    cmovl   rax, rdx
+    lea     rdx, spriteSoggy2
+    cmp     boxLife, SOGGY_LIFE / 3
+    cmovl   rax, rdx
+    mov     box.sprite, rax
+    jmp     done
+fallsApart:
+    call    foldBox
+done:
+    add     rsp, 28h
+    ret
+changeBox ENDP
 
 
 ; ----------------------------------------------------------------------------
@@ -327,9 +433,9 @@ boxProc PROC FRAME
     ; Send the box away with a right click.
     ;   1. Compare edx with WM_RBUTTONUP, like the lines below do, and jump to
     ;      a new label.
-    ;   2. There, call hideBox. Then answer 0, the way "grabbed" does.
-    ; Now close all your windows and right-click the box. It goes, but the
-    ; raccoon still has nothing to stand on. Watch the sky.
+    ;   2. There, call foldBox. Then answer 0, the way "grabbed" does.
+    ; Now right-click the box during a round. It goes, but the raccoon still
+    ; needs one. Count to five and watch the sky.
 
     cmp     edx, WM_LBUTTONDOWN
     je      grabbed
@@ -344,6 +450,8 @@ boxProc PROC FRAME
     ret
 
 grabbed:
+    cmp     box.here, 0
+    je      answered                    ; that is only dust
     ; lParam says where on the box the click was: x in its lower 2 bytes, y in
     ; the next 2. Asking for the mouse position now would be wrong, because a
     ; fast hand has already moved on.

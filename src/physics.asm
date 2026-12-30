@@ -7,7 +7,9 @@ INCLUDE pet.inc
 
 EXTERN box:ACTOR                        ; in box.asm
 EXTERN boxHeld:DWORD
+EXTERN boxPuff:DWORD
 EXTERN carryBox:PROC
+EXTERN changeBox:PROC
 EXTERN dropBox:PROC
 EXTERN tidyBox:PROC
 EXTERN filmLeft:DWORD                   ; in brain.asm
@@ -19,8 +21,11 @@ EXTERN ticksPerStep:QWORD
 EXTERN wakeAfter:PROC
 EXTERN boredLeft:DWORD                  ; in game.asm
 EXTERN gameState:DWORD
+EXTERN homeward:DWORD
 EXTERN updateGame:PROC
 EXTERN walkPet:PROC
+EXTERN bounce:PROC                      ; in nights.asm
+EXTERN feelWindows:PROC
 EXTERN keepAwake:PROC                   ; in sound.asm
 EXTERN showActor:PROC                   ; in window.asm
 EXTERN findEntry:PROC                   ; in world.asm
@@ -467,9 +472,19 @@ ask:
 falling:
     test    esi, esi
     jz      done
+    mov     edi, [rbx].ACTOR.speed      ; landing will set it to 0
     WINCALL physicsStep, rbx
     dec     esi
     cmp     [rbx].ACTOR.resting, 0
+    je      falling
+
+    ; Some nights, landing is not the end of it. Not for the box, though.
+    lea     rax, pet
+    cmp     rbx, rax
+    jne     done
+    mov     ecx, edi
+    call    bounce
+    cmp     pet.resting, 0
     je      falling
 
 done:
@@ -488,7 +503,7 @@ updateActor ENDP
 ; windows on every step. While something stands on a window, check that one
 ; window on every step and look for others 10 times per second. While all is
 ; still on the floor, wake up once a second, or when it is time to blink. During
-; a round, never sleep in.
+; a round, on the way to bed, or while there is dust in the air, never sleep in.
 ;
 ; Inputs:  none
 ; Output:  none
@@ -536,7 +551,12 @@ look:
     mov     esi, 1
 looked:
 
+    mov     ecx, ebx
+    call    feelWindows
+
     ; The box goes first, because the raccoon may be standing on it.
+    mov     ecx, ebx
+    call    changeBox
     cmp     boxHeld, 0
     je      boxIsFree
     mov     ecx, ebx
@@ -565,13 +585,14 @@ boxDone:
 
 sleepAgain:
     mov     ecx, 1
-    cmp     gameState, NO_ROUND
-    jne     setTimer
+    mov     eax, gameState              ; NO_ROUND is 0
+    or      eax, boxHeld
+    or      eax, boxPuff
+    or      eax, homeward
+    jnz     setTimer
     mov     eax, pet.resting
     and     eax, box.resting
     jz      setTimer
-    cmp     boxHeld, 0
-    jne     setTimer
     mov     rax, pet.standingOn
     or      rax, box.standingOn
     jnz     setTimer

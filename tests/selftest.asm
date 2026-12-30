@@ -11,9 +11,12 @@ INCLUDE pet.inc
 
 EXTERN box:ACTOR                        ; in box.asm
 EXTERN boxHeld:DWORD
+EXTERN boxLife:DWORD
 EXTERN boxProc:PROC
+EXTERN changeBox:PROC
 EXTERN dropBox:PROC
 EXTERN moveToward:PROC
+EXTERN tidyBox:PROC
 EXTERN headDrop:DWORD                   ; in brain.asm
 EXTERN nowShowing:QWORD
 EXTERN petState:DWORD
@@ -23,8 +26,10 @@ EXTERN think:PROC
 EXTERN awwText:BYTE                     ; in game.asm
 EXTERN bin:ACTOR
 EXTERN boredLeft:DWORD
+EXTERN flight:DWORD
 EXTERN gameState:DWORD
 EXTERN hasSnack:DWORD
+EXTERN homeward:DWORD
 EXTERN randomState:DWORD
 EXTERN sitLeft:DWORD
 EXTERN snack:ACTOR
@@ -32,12 +37,17 @@ EXTERN startRound:PROC
 EXTERN updateGame:PROC
 EXTERN walkPet:PROC
 EXTERN yayText:BYTE
+EXTERN feelShaking:PROC                 ; in nights.asm
+EXTERN feelWindows:PROC
+EXTERN night:DWORD
+EXTERN snackDrop:DWORD
 EXTERN floorY:DWORD                     ; in physics.asm
 EXTERN followSurface:PROC
 EXTERN hopOnBox:PROC
 EXTERN pet:ACTOR
 EXTERN physicsStep:PROC
 EXTERN screenInfo:MONITORINFO
+EXTERN updateActor:PROC
 EXTERN drawSprite:PROC                  ; in sprites.asm
 EXTERN palette:DWORD
 EXTERN spriteBlink:BYTE
@@ -55,16 +65,21 @@ EXTERN createCanvas:PROC                ; in window.asm
 EXTERN noteWindow:PROC                  ; in world.asm
 EXTERN surfaceCount:DWORD
 EXTERN surfaces:SURFACE
+EXTERN windowsOpen:DWORD
 EXTERN __ImageBase:BYTE                 ; from the linker, see brain.asm
 
 PIXEL           EQU 65536               ; one pixel, in fixed point
 FULL_LIST       EQU 64                  ; MAX_SURFACES in world.asm
 
-; Made-up window handles. Nothing here ever asks Windows about them.
-OUR_PET         EQU 1
-OUR_BOX         EQU 2
-NOTEPAD         EQU 3
-BROWSER         EQU 4
+; Made-up window handles. The large part makes sure that no real window ever has
+; one of them, because some of the code under test hands them to Windows.
+OUR_PET         EQU 7FFF0001h
+OUR_BOX         EQU 7FFF0002h
+NOTEPAD         EQU 7FFF0003h
+BROWSER         EQU 7FFF0004h
+
+LETTER_N        EQU 13                  ; in the font in sprites.asm
+SLASH           EQU 14
 
 ; Put the pet somewhere, moving at some speed, above some floor. x is 100, so
 ; its feet are at 132, and they are 64 pixels below y.
@@ -101,6 +116,17 @@ ENDM
 THINK_FOR MACRO count
     mov     ecx, count
     call    think
+ENDM
+
+; End the program with this number if the sign on the bin does not say this: how
+; many letters, then their numbers in the font.
+EXPECTSIGN MACRO number, count, first, second, third
+    mov     rax, bin.text
+    mov     eax, [rax]
+    IF count EQ 2
+        and     eax, 0FFFFFFh           ; the fourth byte is left over
+    ENDIF
+    EXPECT  number, eax, <count + first * 100h + second * 10000h + third * 1000000h>
 ENDM
 
 ; Is this sound playing? 0 is the silence. Answers 1 or 0 in eax.
@@ -448,6 +474,7 @@ start PROC FRAME
     EXPECT  63, gameState, NO_ROUND
 
     ; 64 to 66: lose one, exactly when a minute is over.
+    mov     night, 0
     call    startRound
     PLACE   500, 0, 500
     mov     ecx, 3599
@@ -732,7 +759,253 @@ stillHeld:
     EXPECT  110, connections, 3 * (SOUND_PLAY + 1)
     EXPECT  111, heardCount, 1
 
+    ; ---- When it is over, it is over ----
+
+    ; 113 and 114: the box leaves with the round, and does not come back because
+    ; no window happens to be open.
+    mov     surfaceCount, 0
+    mov     windowsOpen, 0
+    mov     night, 0
+    call    startRound
+    PLACE   500, 0, 500
+    mov     pet.resting, 1
+    call    deliver
+    EXPECT  113, box.here, 0
+    mov     ecx, 10000
+    call    changeBox
+    call    tidyBox
+    EXPECT  114, box.here, 0
+
+    ; 115: but it does when someone closes their last window.
+    mov     windowsOpen, 1
+    call    tidyBox
+    mov     windowsOpen, 0
+    call    tidyBox
+    EXPECT  115, box.here, 1
+
+    ; 116 to 119: the raccoon goes to the nearer side of the screen and naps.
+    mov     pet.x, 700
+    mov     pet.y, 500 * PIXEL
+    mov     ecx, IS_IDLE
+    call    startFilm
+    mov     ecx, 130
+    call    liveOn
+    EXPECT  116, pet.x, 1000 - PET_SIZE
+    mov     ecx, 70
+    call    liveOn
+    EXPECT  117, petState, IS_SLEEPING
+    EXPECT  118, homeward, 0
+    mov     homeward, 1
+    mov     pet.x, 300
+    mov     ecx, 230
+    call    liveOn
+    EXPECT  119, pet.x, 0
+
+    ; ---- Seven nights, so far three ----
+
+    ; 120 and 121: winning leads to the next night. Losing does not.
+    EXPECT  120, night, 1
+    call    startRound
+    PLACE   500, 0, 500
+    mov     ecx, 3600
+    call    updateGame
+    EXPECT  121, night, 1
+
+    ; 122 and 123: the sign says which night it is, and then counts down.
+    call    startRound
+    EXPECTSIGN 122, 2, LETTER_N, 2, 0
+    mov     ecx, 90
+    call    updateGame
+    EXPECTSIGN 123, 2, 5, 9, 0
+
+    ; 124 to 128: the second night wants two doughnuts. The second one hangs far
+    ; from the bin, too.
+    call    deliver
+    EXPECT  124, gameState, PLAYING
+    EXPECT  125, hasSnack, 0
+    EXPECTSIGN 126, 3, 1, SLASH, 2
+    mov     eax, snack.x
+    sub     eax, bin.x
+    add     eax, 400
+    cmp     eax, 800
+    jb      badSecond
+    call    deliver
+    EXPECT  128, gameState, ROUND_OVER
+
+    ; 129 and 130: the third wants three, and after it comes the first again.
+    call    startRound
+    call    deliver
+    call    deliver
+    EXPECT  129, gameState, PLAYING
+    call    deliver
+    EXPECT  130, night, 0
+
+    ; ---- Soggy boxes ----
+
+    ; 131 and 132: an empty box lasts. With a raccoon on it, for five seconds.
+    mov     night, 1
+    call    startRound
+    PLACE   500, 0, 500
+    mov     pet.resting, 1
+    mov     ecx, 1000
+    call    changeBox
+    mov     pet.standingOn, OUR_BOX
+    mov     ecx, 299
+    call    changeBox
+    EXPECT  131, box.here, 1
+    mov     boxHeld, 1
+    mov     ecx, 1
+    call    changeBox
+    EXPECT  132, box.here, 0
+
+    ; 133 and 134: nobody can hold a box that is not there.
+    EXPECT  133, boxHeld, 0
+    WINCALL boxProc, 0, WM_LBUTTONDOWN, 0, 0
+    EXPECT  134, boxHeld, 0
+
+    ; 135 and 136: the next one takes five seconds.
+    mov     ecx, 299
+    call    changeBox
+    call    tidyBox
+    EXPECT  135, box.here, 0
+    mov     ecx, 1
+    call    changeBox
+    call    tidyBox
+    EXPECT  136, box.here, 1
+
+    ; 137: in the first night, a box is a box.
+    mov     night, 0
+    call    startRound
+    mov     pet.standingOn, OUR_BOX
+    mov     ecx, 10000
+    call    changeBox
+    EXPECT  137, box.here, 1
+
+    ; ---- Windows with powers ----
+
+    ; 138 to 140: in the third night, a small window throws it back up, higher
+    ; each time, but only so high.
+    mov     night, 2
+    call    startRound
+    WINDOW  0, NOTEPAD, 0, 300, 300, 450, 1
+    mov     surfaceCount, 1
+    PLACE   220, 0, 500
+    mov     pet.facingLeft, 0
+    call    fallOnce
+    EXPECT  138, pet.speed, -10 * PIXEL
+    call    fallOnce
+    cmp     pet.speed, -12 * PIXEL
+    jg      notHigher
+    PLACE   0, 1000, 500
+    call    fallOnce
+    EXPECT  140, pet.speed, -22 * PIXEL
+
+    ; 141: and it does not go straight up, or it would never get anywhere.
+    mov     ecx, 10
+    call    walkPet
+    EXPECT  141, pet.x, 130
+
+    ; 142 to 145: other windows are too large for that. So is the floor, and a
+    ; box is too soft. In the first night, everything is.
+    WINDOW  0, NOTEPAD, 0, 300, 400, 450, 1
+    PLACE   200, 0, 500
+    call    fallOnce
+    EXPECT  142, pet.resting, 1
+    mov     surfaceCount, 0
+    PLACE   200, 0, 500
+    call    fallOnce
+    EXPECT  143, pet.resting, 1
+    WINDOW  0, OUR_BOX, 100, 300, 164, 340, 1
+    mov     surfaceCount, 1
+    PLACE   200, 0, 500
+    call    fallOnce
+    EXPECT  144, pet.resting, 1
+    mov     night, 0
+    call    startRound
+    WINDOW  0, NOTEPAD, 0, 300, 300, 450, 1
+    PLACE   200, 0, 500
+    call    fallOnce
+    EXPECT  145, pet.resting, 1
+
+    ; 146 to 148: a wide window moves it along, and it flies off the end.
+    mov     night, 2
+    call    startRound
+    WINDOW  0, NOTEPAD, 0, 300, 600, 450, 1
+    PLACE   200, 0, 500
+    call    fallOnce
+    mov     ecx, IS_WALKING
+    call    startFilm
+    mov     ecx, 1
+    call    walkPet
+    EXPECT  146, pet.x, 106
+    mov     pet.standingOn, 0
+    mov     pet.resting, 0
+    mov     ecx, 10
+    call    walkPet
+    EXPECT  147, pet.x, 166
+    mov     pet.resting, 1              ; on the floor, it walks again
+    mov     ecx, 1
+    call    walkPet
+    EXPECT  148, pet.x, 168
+
+    ; 149 and 150: the side of the screen turns it around in the air.
+    mov     pet.resting, 0
+    mov     pet.x, 930
+    mov     flight, 6
+    mov     ecx, 5
+    call    walkPet
+    EXPECT  149, pet.x, 1000 - PET_SIZE
+    mov     ecx, 1
+    call    walkPet
+    EXPECT  150, pet.x, 1000 - PET_SIZE - 6
+
+    ; ---- Earthquakes ----
+
+    ; 151 to 153: shake a window, and everything jumps. The doughnut comes loose.
+    call    startRound
+    call    layFlat
+    WINCALL shake, 50, 50, 6
+    EXPECT  151, pet.speed, -14 * PIXEL
+    EXPECT  152, box.resting, 0
+    mov     surfaceCount, 0
+    mov     ebx, snack.y
+    mov     ecx, 1000
+    call    feelWindows
+    sub     ebx, snack.y
+    EXPECT  153, ebx, -120 * PIXEL
+
+    ; 154: it never falls through the floor.
+    mov     snackDrop, 5000
+    mov     ecx, 1000
+    call    feelWindows
+    EXPECT  154, snack.y, 500 * PIXEL
+
+    ; 155 and 156: the ground needs two seconds before it can do that again.
+    call    startRound
+    call    layFlat
+    WINCALL shake, 50, 50, 6
+    call    layFlat
+    WINCALL shake, 50, 50, 6
+    EXPECT  155, pet.resting, 1
+    WINCALL shake, 50, 50, 24
+    EXPECT  156, pet.resting, 0
+
+    ; 157 to 159: moving a window far, trembling, and pulling at one side of it
+    ; are not shaking.
+    call    startRound
+    call    layFlat
+    WINCALL shake, 5000, 5000, 1
+    EXPECT  157, pet.resting, 1
+    WINCALL shake, 10, 10, 40
+    EXPECT  158, pet.resting, 1
+    WINCALL shake, 0, 50, 40
+    EXPECT  159, pet.resting, 1
+
     WINCALL ExitProcess, 0
+badSecond:
+    WINCALL ExitProcess, 127
+notHigher:
+    WINCALL ExitProcess, 139
 blinkedTooEarly:
     WINCALL ExitProcess, 74
 badX:
@@ -765,6 +1038,164 @@ live PROC FRAME
     pop     rbx
     ret
 live ENDP
+
+; ----------------------------------------------------------------------------
+; liveOn - live for many steps, one at a time, as if we were watching
+;
+; Inputs:  ecx = steps
+; Output:  pet, petState
+; Changes: rax, rcx, rdx, r8 to r11, flags, and what the brain remembers
+; ----------------------------------------------------------------------------
+liveOn PROC FRAME
+    push    rbx
+    .pushreg rbx
+    sub     rsp, 20h
+    .allocstack 20h
+    .endprolog
+    mov     ebx, ecx
+oneMore:
+    mov     ecx, 1
+    call    live
+    mov     eax, pet.x                  ; showActor would do this
+    mov     pet.shownX, eax
+    mov     eax, pet.y
+    sar     eax, PIXEL_SHIFT
+    mov     pet.shownY, eax
+    dec     ebx
+    jnz     oneMore
+    add     rsp, 20h
+    pop     rbx
+    ret
+liveOn ENDP
+
+; ----------------------------------------------------------------------------
+; deliver - take the pet to the snack, and then to the bin
+;
+; Inputs:  a round that is going on
+; Output:  whatever the referee says
+; Changes: rax, rcx, rdx, r8 to r11, flags, pet, and the game
+; ----------------------------------------------------------------------------
+deliver PROC FRAME
+    sub     rsp, 28h
+    .allocstack 28h
+    .endprolog
+    mov     eax, snack.x
+    mov     pet.x, eax
+    mov     eax, snack.y
+    mov     pet.y, eax
+    mov     ecx, 1
+    call    updateGame
+    mov     eax, bin.x
+    mov     pet.x, eax
+    mov     eax, floorY
+    mov     pet.y, eax
+    mov     ecx, 1
+    call    updateGame
+    add     rsp, 28h
+    ret
+deliver ENDP
+
+; ----------------------------------------------------------------------------
+; fallOnce - let the pet fall until it hits something, whatever happens then
+;
+; Inputs:  pet, and a list of windows
+; Output:  pet, which now rests, or is on its way up again
+; Changes: rax, rcx, rdx, r8 to r11, flags
+; ----------------------------------------------------------------------------
+fallOnce PROC FRAME
+    push    rbx
+    .pushreg rbx
+    sub     rsp, 20h
+    .allocstack 20h
+    .endprolog
+    mov     ebx, 1000                   ; it may be on its way up, still
+goingUp:
+    WINCALL updateActor, ADDR pet, 1, 1
+    dec     ebx
+    jz      done
+    cmp     pet.speed, 0
+    jl      goingUp
+goingDown:
+    WINCALL updateActor, ADDR pet, 1, 1
+    dec     ebx
+    jz      done
+    cmp     pet.speed, 0
+    jg      goingDown                   ; resting is 0, and a bounce is less
+done:
+    add     rsp, 20h
+    pop     rbx
+    ret
+fallOnce ENDP
+
+; ----------------------------------------------------------------------------
+; layFlat - put the pet and the box on the floor, and one window on the desktop
+;
+; Inputs:  none
+; Output:  pet, box and the list
+; Changes: rax, flags
+; ----------------------------------------------------------------------------
+layFlat PROC
+    PLACE   500, 0, 500
+    mov     pet.resting, 1
+    mov     box.resting, 1
+    WINDOW  0, NOTEPAD, 100, 300, 500, 450, 1
+    mov     surfaceCount, 1
+    ret
+layFlat ENDP
+
+; ----------------------------------------------------------------------------
+; shake - move the window in the list from side to side
+;
+; Each swing takes 5 steps.
+;
+; Inputs:  ecx = how far its left side goes in one swing
+;          edx = and its right side
+;          r8d = how many swings
+; Output:  the list, and whatever happens because of it
+; Changes: rax, rcx, rdx, r8 to r11, flags
+; ----------------------------------------------------------------------------
+shake PROC FRAME
+    push    rbx
+    .pushreg rbx
+    push    rsi
+    .pushreg rsi
+    push    rdi
+    .pushreg rdi
+    push    r12
+    .pushreg r12
+    sub     rsp, 28h
+    .allocstack 28h
+    .endprolog
+    mov     r12d, r8d                   ; r12d = swings left
+    mov     r8d, 5
+    mov     esi, edx
+    mov     eax, ecx
+    cdq
+    idiv    r8d
+    mov     edi, eax                    ; edi = how far the left side goes per step
+    mov     eax, esi
+    cdq
+    idiv    r8d
+    mov     esi, eax                    ; esi = and the right side
+nextSwing:
+    mov     ebx, 5
+nextStep:
+    add     surfaces.left, edi
+    add     surfaces.right, esi
+    WINCALL feelShaking, ADDR surfaces, 1
+    dec     ebx
+    jnz     nextStep
+    neg     edi
+    neg     esi
+    dec     r12d
+    jnz     nextSwing
+    add     rsp, 28h
+    pop     r12
+    pop     rdi
+    pop     rsi
+    pop     rbx
+    ret
+shake ENDP
 
 ; ----------------------------------------------------------------------------
 ; dropAllTheWay - let the box fall until it lies still, and a little longer

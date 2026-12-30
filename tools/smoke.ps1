@@ -22,6 +22,8 @@
                    Minimises every other window too, so only on GitHub
     Lose           plays a round by doing nothing, and must lose after exactly
                    a minute. The same goes for this one
+    Nights         wins the first two nights, sees a box fall apart in the
+                   second, and shakes windows in the third. The same again
     Tray           icon, menu, Quit, second copies and a taskbar crash.
                    Changes a taskbar setting and restarts the taskbar, so it
                    only ever runs on GitHub
@@ -33,7 +35,7 @@
 #>
 param(
     [Parameter(Mandatory)][string]$Exe,
-    [Parameter(Mandatory)][ValidateSet('Behaviour', 'Gravity', 'Windows', 'Box', 'Poses', 'Win', 'Lose', 'Tray', 'Stays', 'Frozen')][string]$Check,
+    [Parameter(Mandatory)][ValidateSet('Behaviour', 'Gravity', 'Windows', 'Box', 'Poses', 'Win', 'Lose', 'Nights', 'Tray', 'Stays', 'Frozen')][string]$Check,
     [string]$Screenshot,
     [switch]$OnThisPc
 )
@@ -282,6 +284,14 @@ public static class Native {
     public static bool Checked(int line) {
         IntPtr menu = SendMessage(FindWindow("#32768", null), 0x1E1, IntPtr.Zero, IntPtr.Zero);
         return (GetMenuState(menu, (uint)line, 0x400) & 8) != 0;
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetMenuString(IntPtr menu, uint line, System.Text.StringBuilder text, int size, uint flags);
+    public static string MenuText(int line) {
+        IntPtr menu = SendMessage(FindWindow("#32768", null), 0x1E1, IntPtr.Zero, IntPtr.Zero);
+        var text = new System.Text.StringBuilder(100);
+        GetMenuString(menu, (uint)line, text, text.Capacity, 0x400);
+        return text.ToString();
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)] struct AcmHeader {
@@ -538,7 +548,7 @@ function Get-ExpectedLook($Name) {
 # Every drawing of the raccoon, for Look and Film above.
 function Get-Drawings {
     $folder = Join-Path (Split-Path $PSScriptRoot) 'sprites'
-    foreach ($file in Get-ChildItem $folder -Filter *.txt | Where-Object { $_.BaseName -notin 'palette', 'box', 'snack', 'bin' }) {
+    foreach ($file in Get-ChildItem $folder -Filter *.txt | Where-Object { $_.BaseName -notin 'palette', 'box', 'soggy1', 'soggy2', 'puff1', 'puff2', 'snack', 'bin' }) {
         $drawing = New-Object Native+Drawing
         $drawing.Name = $file.BaseName
         # The whites of the eyes are white too, so ask the letters what is see-through.
@@ -935,7 +945,7 @@ $letters = @{
     '111101101101111' = '0'; '010110010010111' = '1'; '111001111100111' = '2'; '111001111001111' = '3'
     '101101111001001' = '4'; '111100111001111' = '5'; '111100111101111' = '6'; '111001001010010' = '7'
     '111101111101111' = '8'; '111101111001111' = '9'; '010101111101101' = 'A'; '101101101111101' = 'W'
-    '101101010010010' = 'Y'
+    '101101010010010' = 'Y'; '110101101101101' = 'N'; '001001010100100' = '/'
 }
 function Read-Sign {
     $rect = Get-RectOf (Get-Bin)
@@ -1027,17 +1037,45 @@ function Test-Poses($Path) {
     }
 }
 
+# Chooses Play in the menu, which must say which night it is.
+function Start-Night($Number) {
+    Assert (-not [Native]::IsWindowVisible((Get-Bin))) 'The bin is here before the round.'
+    Open-Menu ([Native]::FindWindow('RaxcoonTray', [NullString]::Value))
+    $line = [Native]::MenuText(0)
+    Assert ($line -like "Play night ${Number}: *") "It should be night $Number, but the menu says: $line."
+    [System.Windows.Forms.SendKeys]::SendWait('{DOWN}{ENTER}')
+    Wait-Until { [Native]::IsWindowVisible((Get-Bin)) } 3 'Choosing Play did not bring out the bin.'
+    Assert ([Native]::IsWindowVisible((Get-Snack))) 'There is no snack.'
+    $null = [Native]::SetCursorPos(500, 100)          # a tooltip could cover the sign
+    Wait-Until { (Read-Sign) -eq "N$Number" } 1 "The sign does not say N$Number."
+}
+
 function Start-Round($Path) {
     Clear-Desktop
     $process = Start-Pet $Path
     Show-Icon
     Wait-Until { (Get-PetRect).Bottom -eq (Get-Floor) } 5 'It did not land on the taskbar.'
-    Assert (-not [Native]::IsWindowVisible((Get-Bin))) 'The bin is here before the round.'
-    Open-Menu ([Native]::FindWindow('RaxcoonTray', [NullString]::Value))
-    [System.Windows.Forms.SendKeys]::SendWait('{DOWN}{ENTER}')
-    Wait-Until { [Native]::IsWindowVisible((Get-Bin)) } 3 'Choosing Play did not bring out the bin.'
-    Assert ([Native]::IsWindowVisible((Get-Snack))) 'There is no snack.'
+    Start-Night 1
     $process
+}
+
+# When a round is over, nothing of the game may stay, and the raccoon goes to bed
+# in a corner. Call this as soon as the sign shows the result.
+function Assert-CleanEnding {
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    $drawings = @(Get-Drawings)
+    Wait-Until { -not [Native]::IsWindowVisible((Get-Box)) } 2 'The round is over, but the box stayed.'
+    $box = [Math]::Round($clock.Elapsed.TotalSeconds, 1)
+    Wait-Until { -not [Native]::IsWindowVisible((Get-Bin)) -and -not [Native]::IsWindowVisible((Get-Snack)) } 6 'The bin or the snack stayed after the round.'
+    $bin = [Math]::Round($clock.Elapsed.TotalSeconds, 1)
+    Wait-Until { [Native]::Look((Get-Pet), $drawings).Name -like 'sleep?' } 15 'It did not go to sleep after the round.'
+    $sleep = [Math]::Round($clock.Elapsed.TotalSeconds, 1)
+    $area = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+    $rect = Get-PetRect
+    Assert ($rect.Bottom -eq (Get-Floor) -and ($rect.Left -eq $area.Left -or $rect.Right -eq $area.Right)) "It sleeps at $($rect.Left), and not in a corner."
+    Wait-Briefly 3000
+    Assert (-not [Native]::IsWindowVisible((Get-Box))) 'The box came back after the round.'
+    Write-Host "Ends    the box is gone after $box seconds, the bin after $bin, and after $sleep the raccoon sleeps in a corner"
 }
 
 # Plays the game the way a person did, with the mouse: push the box into the
@@ -1084,7 +1122,7 @@ function Test-Win($Path) {
         $sign = Read-Sign
         Assert ($sign -eq 'YAY') "The snack is gone, but the sign says $sign."
         Write-Host "Won     after $seconds seconds, and the sign says YAY"
-        Wait-Until { -not [Native]::IsWindowVisible((Get-Bin)) } 6 'The bin stayed after the round.'
+        Assert-CleanEnding
 
         # Wireless headphones must stay awake for the whole round, and then get
         # their sleep. Ten seconds after the last sound, there is silence for real.
@@ -1096,7 +1134,7 @@ function Test-Win($Path) {
         Wait-Until { -not (Test-Awake $Path) } 13 'It keeps the headphones awake for ever.'
         Write-Host "Awake   headphones get silence during the round, and rest $([Math]::Round((Get-Records $Path)[-1].Time - $heard[-1].Time)) seconds after the last sound"
         $story = ($heard.Name | Where-Object { $_ -notmatch 'step|land|fall|box' }) -join ' '
-        Assert ($story -match '^play( hop)+ grab( hop)* yay$') "This is not how a round should sound: $story."
+        Assert ($story -match '^play( hop)+ grab( hop)* yay nap nap$') "This is not how a round should sound: $story."
         $steps = Assert-Steps $heard
         Write-Host "Heard   $story, and $steps"
         # Keep what the assembly made out of nothing, for people with ears.
@@ -1122,8 +1160,9 @@ function Test-Lose($Path) {
     $process = Start-Round $Path
     $clock = [Diagnostics.Stopwatch]::StartNew()
     try {
+        Wait-Until { (Read-Sign) -ne 'N1' } 3 'The sign never starts to count down.'
         $sign = Read-Sign
-        Assert ($sign -in '60', '59') "The round just started, but the sign says $sign."
+        Assert ($sign -in '59', '58', '57') "The round just started, but the sign says $sign."
 
         # Watch it walk in both directions. Hops and rests do not count.
         $speeds = @()
@@ -1167,19 +1206,17 @@ function Test-Lose($Path) {
         Assert ($seconds -ge 58.5 -and $seconds -le 61.5) "The round lasted $seconds seconds, expected 60."
         Write-Host "Lost    after $seconds seconds of doing nothing, not counting a pause for the menu, and the sign says AWW"
 
-        Wait-Until { -not [Native]::IsWindowVisible((Get-Bin)) -and -not [Native]::IsWindowVisible((Get-Snack)) } 6 'The bin or the snack stayed after the round.'
-        Wait-Briefly 1000
-        Assert ([Native]::Watch((Get-Pet), 1000, 2000).Count -eq 1) 'It does not come to rest after the round.'
+        Assert-CleanEnding
         $before = (Get-PetRect).Left
         Wait-Briefly 1000
-        Assert ((Get-PetRect).Left -eq $before) 'It keeps walking after the round.'
+        Assert ((Get-PetRect).Left -eq $before) 'It walks in its sleep.'
 
         $heard = @(Get-Heard $Path)
         $story = ($heard.Name | Where-Object { $_ -notmatch 'step|land|fall|hop|box' }) -join ' '
-        Assert ($story -eq 'play aww') "This is not how a lost round should sound: $story."
+        Assert ($story -eq 'play aww nap nap') "This is not how a lost round should sound: $story."
         $play = $heard | Where-Object { $_.Name -eq 'play' }
-        $aww = $heard | Where-Object { $_.Name -eq 'aww' }
-        Assert (@($heard | Where-Object { $_.Name -like 'step?' -and ($_.Time -lt $play.Time -or $_.Time -gt $aww.Time) }).Count -eq 0) 'We heard steps outside the round.'
+        $bed = $heard[-1]
+        Assert (@($heard | Where-Object { $_.Name -like 'step?' -and ($_.Time -lt $play.Time -or $_.Time -gt $bed.Time) }).Count -eq 0) 'We heard steps before the round, or in its sleep.'
         Write-Host "Heard   $story, and $(Assert-Steps $heard)"
         Write-Host "Passed  $Path"
     }
@@ -1188,6 +1225,151 @@ function Test-Lose($Path) {
         throw
     }
     finally {
+        if (-not $process.HasExited) { $process.Kill() }
+    }
+}
+
+# Does the box look like this drawing? Only where the drawing has a colour.
+function Test-BoxLook($Name) {
+    $box = Get-BoxRect
+    $image = New-Object System.Drawing.Bitmap 64, 64
+    [System.Drawing.Graphics]::FromImage($image).CopyFromScreen($box.Left, $box.Top, 0, 0, $image.Size)
+    $rows = @(Get-ExpectedLook $Name)
+    for ($y = 0; $y -lt 32; $y++) {
+        for ($x = 0; $x -lt 32; $x++) {
+            if ($rows[$y][$x] -ne 'ffffffff' -and $image.GetPixel($x * 2, $y * 2).Name -ne $rows[$y][$x]) { return $false }
+        }
+    }
+    $true
+}
+
+function Wait-ForBox {
+    $floor = Get-Floor
+    Wait-Until { [Native]::IsWindowVisible((Get-Box)) -and (Get-BoxRect).Bottom -eq $floor -and (Get-PetRect).Bottom -eq $floor } 12 'The box and the raccoon did not both come down.'
+}
+
+# One doughnut, the quick way: lift the raccoon to it, carry both to the bin, and
+# let go.
+function Get-Doughnut {
+    Wait-ForBox
+    $snack = Get-RectOf (Get-Snack)
+    Assert (Push-Box 8) 'It did not get on the box.'
+    $null = [Native]::SetCursorPos($snack.Left + 32, $snack.Top + 40 + 49)
+    Wait-Until { $now = Get-RectOf (Get-Snack); $now.Left -ne $snack.Left -or $now.Top -ne $snack.Top } 2 'We lifted the raccoon to the snack, but it did not take it.'
+    $null = [Native]::SetCursorPos((Get-RectOf (Get-Bin)).Left + 32, (Get-Floor) - 64 + 49)
+    Wait-Until { -not [Native]::IsWindowVisible((Get-Snack)) -or [Math]::Abs((Get-RectOf (Get-Snack)).Left - (Get-PetRect).Left) -gt 100 } 5 'The raccoon is at the bin, but keeps the doughnut.'
+    [Native]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+}
+
+function Test-Nights($Path) {
+    $process = Start-Round $Path
+    $form = $null
+    $floor = Get-Floor
+    try {
+        Get-Doughnut
+        Assert ((Read-Sign) -eq 'YAY') "One doughnut should be enough for the first night, but the sign says $(Read-Sign)."
+        Assert-CleanEnding
+
+        # ---- Night 2: hold the box until it falls apart ----
+
+        Start-Night 2
+        Wait-ForBox
+        Assert (Push-Box 8) 'It did not get on the box.'
+        $clock = [Diagnostics.Stopwatch]::StartNew()
+        Assert (Test-BoxLook 'box') 'A new box is not dry.'
+        Wait-Until { Test-BoxLook 'soggy1' } 3 'The box does not get soggy.'
+        $first = [Math]::Round($clock.Elapsed.TotalSeconds, 1)
+        Wait-Until { Test-BoxLook 'soggy2' } 3 'The box does not get any soggier.'
+        $second = [Math]::Round($clock.Elapsed.TotalSeconds, 1)
+        if ($Screenshot) { $null = Save-Desktop $Screenshot }
+        Wait-Until { -not [Native]::IsWindowVisible((Get-Box)) } 4 'The box does not fall apart.'
+        $gone = [Math]::Round($clock.Elapsed.TotalSeconds, 1)
+        [Native]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+        Assert ($gone -ge 4.8 -and $gone -le 6) "The box fell apart after $gone seconds, expected 5."
+        Wait-Until { [Native]::IsWindowVisible((Get-Box)) } 8 'There is no new box.'
+        $new = [Math]::Round($clock.Elapsed.TotalSeconds - $gone, 1)
+        Assert ($new -ge 4 -and $new -le 6.5) "The new box came after $new seconds, expected 5."
+        Wait-ForBox                                     # it starts out above the screen
+        Assert (Test-BoxLook 'box') 'The new box is as soggy as the old one.'
+        Write-Host "Soggy   the box looks wet after $first seconds, very wet after $second, is gone after $gone, and a dry one comes $new seconds later"
+
+        Get-Doughnut
+        Wait-Until { (Read-Sign) -eq '1/2' } 1 "One of two doughnuts is in the bin, but the sign says $(Read-Sign)."
+        Get-Doughnut
+        Assert ((Read-Sign) -eq 'YAY') "Both doughnuts are in the bin, but the sign says $(Read-Sign)."
+        Write-Host 'Counts  the doughnuts, and two are enough for the second night'
+        Assert-CleanEnding
+
+        # ---- Night 3: windows with powers ----
+
+        # The box would only get in the way, so wear it out before each trick. Then
+        # there are five seconds until the next one.
+        Start-Night 3
+        Wait-ForBox
+        Assert (Push-Box 8) 'It did not get on the box.'
+        $form = New-StandIn 100 150 300 200
+        Wait-Until { -not [Native]::IsWindowVisible((Get-Box)) } 7 'The box does not fall apart in the third night.'
+        [Native]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+        Wait-Until { (Get-PetRect).Bottom -eq $floor } 2 'The raccoon hangs in the air without a box.'
+        $snack = Get-RectOf (Get-Snack)
+        $way = 12
+        for ($i = 1; $i -le 60 -and (Get-PetRect).Bottom -gt $floor - 45; $i++) {
+            $form.Left += $way
+            if ($i % 6 -eq 0) { $way = -$way }
+            Start-Sleep -Milliseconds 15
+        }
+        Assert ((Get-PetRect).Bottom -le $floor - 45) 'We shook a window, but the raccoon does not care.'
+        Write-Host "Quake   after $([Math]::Round($i / 6, 1)) swings, and the raccoon jumps"
+
+        # It is in the air. Catch it with the small window, and stay below it.
+        $top = $floor - 100
+        $highest = $floor
+        $lower = 0
+        $hops = @(Get-Heard $Path | Where-Object { $_.Name -eq 'hop' }).Count
+        $clock.Restart()
+        while ($clock.Elapsed.TotalSeconds -lt 4.3) {
+            if ($clock.Elapsed.TotalSeconds -lt 0.8) { $lower = (Get-RectOf (Get-Snack)).Top - $snack.Top }
+            $rect = Get-PetRect
+            $form.SetBounds($rect.Left + 32 - 150, $top, 300, 200)
+            if ($rect.Bottom -lt $highest) {
+                $highest = $rect.Bottom
+                if ($Screenshot -and $highest -lt $top - 250) { $picture = Save-Desktop }
+            }
+            Start-Sleep -Milliseconds 10
+        }
+        $hops = @(Get-Heard $Path | Where-Object { $_.Name -eq 'hop' }).Count - $hops
+        if ($Screenshot -and $picture) { $picture.Save(($Screenshot -replace '\.png$', '-bounce.png')) }
+        Assert ($hops -ge 3 -and $top - $highest -ge 330 -and $top - $highest -le 400) "On a small window it bounced $hops times, up to $($top - $highest) pixels high, expected about 390."
+        Write-Host "Bounces on a small window, $hops times in 4 seconds, up to $($top - $highest) pixels high"
+        Assert ($lower -ge 100) "The quake should have loosened the doughnut, but it hangs $lower pixels lower."
+
+        # Now a wide one. Hold the raccoon above it until the box gives up.
+        $form.SetBounds(0, 100, 300, 200)
+        Wait-ForBox
+        Assert (Push-Box 8) 'It did not get on the box.'
+        $top = $floor - 200
+        $form.SetBounds(192, $top, 640, 180)
+        $null = [Native]::SetCursorPos(512, $top - 100)
+        Wait-Until { (Get-PetRect).Bottom -eq $top } 8 'It does not land on a wide window.'
+        [Native]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+        Wait-Briefly 300
+        $from = (Get-PetRect).Left; $clock.Restart()
+        Wait-Briefly 250
+        $speed = [Math]::Round([Math]::Abs((Get-PetRect).Left - $from) / $clock.Elapsed.TotalSeconds)
+        Assert ($speed -ge 300 -and $speed -le 420) "On a wide window it goes $speed pixels per second, expected 360."
+        Write-Host "Runs    along a wide window with $speed pixels per second"
+        Assert (-not $process.HasExited) "It ended with code $($process.ExitCode)."
+        $process.Refresh()
+        Assert $process.Responding 'It stopped responding.'
+        Write-Host "Passed  $Path"
+    }
+    catch {
+        if ($Screenshot) { $null = Save-Desktop $Screenshot }
+        throw
+    }
+    finally {
+        [Native]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+        if ($form) { $form.Close() }
         if (-not $process.HasExited) { $process.Kill() }
     }
 }
@@ -1398,6 +1580,7 @@ switch ($Check) {
     'Poses' { Test-Poses (Get-ListeningCopy $Exe) }
     'Win' { Test-Win (Get-ListeningCopy $Exe) }
     'Lose' { Test-Lose (Get-ListeningCopy $Exe) }
+    'Nights' { Test-Nights (Get-ListeningCopy $Exe) }
     'Tray' { Test-Tray (Get-ListeningCopy $Exe) }
     'Stays' { Test-Stays (Get-ListeningCopy $Exe) }
     'Frozen' { Test-Frozen $Exe }

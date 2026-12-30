@@ -8,6 +8,7 @@
 INCLUDE win64.inc
 
 EXTERN startRound:PROC                  ; in game.asm
+EXTERN nightTitle:PROC                  ; in nights.asm
 EXTERN soundOff:DWORD                   ; in sound.asm
 EXTERN switchSound:PROC
 EXTERN openWindow:PROC                  ; in window.asm
@@ -22,7 +23,6 @@ OUR_ICON        EQU 1                   ; its number in raxcoon.rc
 
 trayName        DB "RaxcoonTray", 0     ; the class name of the hidden window
 taskbarMessage  DB "TaskbarCreated", 0  ; Windows defines this exact text
-playText        DB "Play", 0
 soundText       DB "Sound", 0
 quitText        DB "Quit", 0
 iconTip         DB "Raxcoon", 0         ; exactly 8 bytes, counting the zero
@@ -67,7 +67,8 @@ createTray PROC FRAME
     mov     trayMenu, rax
     test    rax, rax
     jz      done
-    WINCALL AppendMenuA, trayMenu, MF_STRING, MENU_PLAY, ADDR playText
+    call    nightTitle
+    WINCALL AppendMenuA, trayMenu, MF_STRING, MENU_PLAY, rax
     test    eax, eax
     jz      done
     WINCALL AppendMenuA, trayMenu, MF_STRING or MF_CHECKED, MENU_SOUND, ADDR soundText
@@ -157,6 +158,10 @@ showMenu PROC FRAME
     sub     rsp, 40h
     .allocstack 40h
     .endprolog
+
+    ; The first line says which night comes next.
+    call    nightTitle
+    WINCALL ModifyMenuA, trayMenu, MENU_PLAY, MF_STRING, MENU_PLAY, rax
 
     WINCALL GetCursorPos, ADDR mouseX
 

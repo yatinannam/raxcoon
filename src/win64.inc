@@ -206,6 +206,7 @@ EXTERN LoadCursorA:PROC
 EXTERN LoadImageA:PROC
 EXTERN LoadResource:PROC
 EXTERN LockResource:PROC
+EXTERN ModifyMenuA:PROC
 EXTERN MonitorFromWindow:PROC
 EXTERN MsgWaitForMultipleObjectsEx:PROC
 EXTERN PeekMessageA:PROC

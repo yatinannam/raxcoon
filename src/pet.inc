@@ -13,6 +13,16 @@ NO_ROUND        EQU 0
 PLAYING         EQU 1
 ROUND_OVER      EQU 2                   ; the sign shows how it went
 
+; What can be different at night, one bit each. See nights.asm.
+SOGGY           EQU 1                   ; boxes fall apart under a raccoon
+POWERS          EQU 2                   ; windows do things
+
+; What a window can do then.
+TRAMPOLINE      EQU 1                   ; small ones throw the raccoon back up
+BELT            EQU 2                   ; wide ones move it along
+
+SLEEP_AFTER     EQU 2 * 60 * 60         ; steps. Two minutes without excitement
+
 ; What the raccoon can be doing. The tables in brain.asm use these numbers.
 IS_IDLE         EQU 0
 IS_WALKING      EQU 1
