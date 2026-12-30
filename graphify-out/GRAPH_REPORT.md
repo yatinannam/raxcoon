@@ -1,17 +1,17 @@
 # Graph Report - raxcoon  (2026-12-30)
 
 ## Corpus Check
-- 22 files · ~28,666 words
+- 22 files · ~29,739 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 17 file(s) not represented in the graph (top: .asm 13, (none) 2, .manifest 1)
 
 ## Summary
-- 291 nodes · 502 edges · 29 communities (27 shown, 2 thin omitted)
+- 299 nodes · 519 edges · 30 communities (28 shown, 2 thin omitted)
 - Extraction: 100% EXTRACTED · 0% INFERRED · 0% AMBIGUOUS
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `2511fecd`
+- Built from commit: `a3865020`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -45,17 +45,18 @@
 - Milestone 4: a rough round
 - Milestone 5: become a raccoon
 - Milestone 5b: make some noise
+- Notes
 
 ## God Nodes (most connected - your core abstractions)
-1. `Assert()` - 19 edges
-2. `Wait-Briefly()` - 17 edges
-3. `Test-Win()` - 16 edges
+1. `Assert()` - 18 edges
+2. `Test-Win()` - 17 edges
+3. `Wait-Briefly()` - 17 edges
 4. `Test-Lose()` - 16 edges
-5. `Test-Stays()` - 15 edges
-6. `Wait-Until()` - 14 edges
-7. `Test-Box()` - 14 edges
-8. `Get-PetRect()` - 13 edges
-9. `Test-Poses()` - 13 edges
+5. `Get-PetRect()` - 15 edges
+6. `Test-Box()` - 15 edges
+7. `Test-Stays()` - 15 edges
+8. `Wait-Until()` - 14 edges
+9. `Milestones` - 14 edges
 10. `Start-Round()` - 13 edges
 
 ## Surprising Connections (you probably didn't know these)
@@ -64,7 +65,7 @@
 ## Import Cycles
 - None detected.
 
-## Communities (29 total, 2 thin omitted)
+## Communities (30 total, 2 thin omitted)
 
 ### Community 1 - "game.asm"
 Cohesion: 0.18
@@ -84,7 +85,7 @@ Nodes (12): Actors, findFloor, Fixed point, floorChanged, followSurface, hopOnBo
 
 ### Community 5 - "Raxcoon: a desktop raccoon in pure x64 assembly"
 Cohesion: 0.06
-Nodes (31): 0. Toolchain, 1. A square on the desktop, 2. Gravity, 3. Land on windows, 4. A rough round, 5. Become a raccoon, 5b. Make some noise, 6. The full game, then personality (+23 more)
+Nodes (32): 0. Toolchain, 1. A square on the desktop, 2. Gravity, 3. Land on windows, 4. A rough round, 5. Become a raccoon, 5b. Make some noise, 5c. Listen to the player (+24 more)
 
 ### Community 6 - "win64.md"
 Cohesion: 0.33
@@ -107,8 +108,8 @@ Cohesion: 0.06
 Nodes (31): defaults, name, runs-on, steps, strategy, timeout-minutes, run, jobs (+23 more)
 
 ### Community 11 - "smoke.ps1"
-Cohesion: 0.20
-Nodes (42): Assert(), Assert-IgnoresStrangers(), Assert-Recordings(), Assert-Steps(), Clear-Desktop(), Click-At(), Get-Bin(), Get-Box() (+34 more)
+Cohesion: 0.19
+Nodes (44): Assert(), Assert-IgnoresStrangers(), Assert-Recordings(), Assert-Steps(), Clear-Desktop(), Click-At(), Get-Bin(), Get-Box() (+36 more)
 
 ### Community 12 - "main.asm"
 Cohesion: 0.40
@@ -127,8 +128,8 @@ Cohesion: 0.40
 Nodes (5): clock.asm, resetClock, startClock, stepsDue, wakeAfter
 
 ### Community 17 - "box.asm"
-Cohesion: 0.25
-Nodes (8): box.asm, boxProc, bringBox and hideBox, carryBox, createBox, moveToward, tidyBox, When it comes and goes
+Cohesion: 0.22
+Nodes (9): box.asm, boxProc, bringBox and hideBox, carryBox, createBox, dropBox, moveToward, tidyBox (+1 more)
 
 ### Community 18 - "sprites.asm"
 Cohesion: 0.40
@@ -143,8 +144,8 @@ Cohesion: 0.33
 Nodes (6): Milestone 2: gravity, sar or shr?, The bugs we avoided, What is new, Why clear rdx before div?, Your turn
 
 ### Community 21 - "Notes"
-Cohesion: 0.33
-Nodes (6): Milestone 2b: a raccoon, Notes, The bug we avoided, What is new, Why not write [palette + rax * 4]?, Your turn
+Cohesion: 0.40
+Nodes (5): Milestone 2b: a raccoon, The bug we avoided, What is new, Why not write [palette + rax * 4]?, Your turn
 
 ### Community 22 - "Milestone 1a: a window that stays"
 Cohesion: 0.40
@@ -174,15 +175,19 @@ Nodes (5): Milestone 5: become a raccoon, The bug we avoided, The bug we hit, Wh
 Cohesion: 0.40
 Nodes (5): Milestone 5b: make some noise, The bug we avoided, The hole we found, What is new, Your turn
 
+### Community 29 - "Notes"
+Cohesion: 0.40
+Nodes (5): Milestone 5c: listen to the player, Notes, What happened, What is new, Your turn
+
 ## Knowledge Gaps
 - **2 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `Notes` connect `Notes` to `build.md`, `Milestone 0: a message box`, `Milestone 2: gravity`, `Milestone 1a: a window that stays`, `Milestone 1b: a see-through square`, `Milestone 1c: a way out`, `Milestone 3: standing on windows`, `Milestone 4: a rough round`, `Milestone 5: become a raccoon`, `Milestone 5b: make some noise`?**
-  _High betweenness centrality (0.324) - this node is a cross-community bridge._
+- **Why does `Notes` connect `Notes` to `build.md`, `Milestone 0: a message box`, `Milestone 2: gravity`, `Notes`, `Milestone 1a: a window that stays`, `Milestone 1b: a see-through square`, `Milestone 1c: a way out`, `Milestone 3: standing on windows`, `Milestone 4: a rough round`, `Milestone 5: become a raccoon`, `Milestone 5b: make some noise`?**
+  _High betweenness centrality (0.338) - this node is a cross-community bridge._
 - **Should `Raxcoon: a desktop raccoon in pure x64 assembly` be split into smaller, more focused modules?**
-  _Cohesion score 0.0625 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.06060606060606061 - nodes in this community are weakly interconnected._
 - **Should `build-and-run` be split into smaller, more focused modules?**
   _Cohesion score 0.0625 - nodes in this community are weakly interconnected._

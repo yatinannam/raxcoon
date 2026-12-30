@@ -57,7 +57,9 @@ Stops at the left and right edges of the main screen. A window dragged off the s
 - **Output:** the raccoon
 - **Calls:** `lookAt` in [world.asm](world.md)
 
-If the box gets pushed into the raccoon, or the raccoon walks into the box, it hops onto the middle of it. During a round it ignores the box for 3 seconds after leaving it.
+If the box gets pushed into the raccoon, or the raccoon walks into the box, it hops onto the middle of it. During a round it ignores the box for 3 seconds after leaving it, unless you pick the box up.
+
+The bottom of the box may be up to 32 pixels above its feet. Nobody drags a box along the taskbar without lifting it a little.
 
 ## findFloor
 
@@ -97,7 +99,7 @@ Lets one actor ride or fall. Its window follows later, when `updateWorld` calls 
 
 - **Inputs:** none
 - **Output:** none
-- **Calls:** `stepsDue`, `scanWindows`, `tidyBox`, `carryBox`, `walkPet`, `updateActor`, `hopOnBox`, `think`, `updateGame`, `showActor`, `wakeAfter`
+- **Calls:** `stepsDue`, `scanWindows`, `tidyBox`, `carryBox`, `dropBox`, `walkPet`, `updateActor`, `hopOnBox`, `think`, `updateGame`, `showActor`, `wakeAfter`
 
 Brings everything up to date, then decides when to wake up again. The less there is to do, the less it does:
 

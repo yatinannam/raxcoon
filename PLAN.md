@@ -214,6 +214,12 @@ Footsteps, a squeak, a flop, and tunes for playing, winning and losing. Show me 
 
 Done when: the right sound starts at the right moment, no footstep ever cuts off a tune, and the switch silences everything.
 
+### 5c. Listen to the player
+
+What the first recorded round with a real player showed. The box keeps up with the hand even with the raccoon on it. The raccoon stays on the box for as long as I hold it, and gets back on when I take the box again. The box makes a sound when it lands.
+
+Done when: a robot that plays the way I did gets through a round without any of my complaints.
+
 ### 6. The full game, then personality
 
 - **6a.** Several snacks, score, snacks dropped after a long fall, and more boxes when few windows are open.
@@ -269,3 +275,4 @@ Desktop pets are an old idea. The eSheep remake, for example, already falls to t
 - [x] 4. A rough round
 - [x] 5. Become a raccoon
 - [x] 5b. Make some noise
+- [x] 5c. Listen to the player

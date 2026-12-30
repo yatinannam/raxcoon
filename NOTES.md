@@ -421,3 +421,31 @@ The first version of that did nothing at all. The setting was in the `.exe`, and
 ### Your turn
 
 Look for `YOUR TURN` in `src/sound.asm`. Two instructions turn the raccoon into a bear.
+
+## Milestone 5c: listen to the player
+
+Code: [src/box.asm](src/box.asm), `walkPet` in [src/game.asm](src/game.asm) and `hopOnBox` in [src/physics.asm](src/physics.asm).
+
+### What happened
+
+Every check was green, and the game was still annoying. One recorded round with a real player found five problems that 20 virtual machines had not:
+
+| What was annoying | What the numbers said | The rule behind it | Now |
+|---|---|---|---|
+| The box is slow with the raccoon on it | 480 pixels per second with the raccoon on, up to 3,800 without | `CARRY_SPEED` was 8 | 40 |
+| The raccoon jumps off before the doughnut | Every ride in the hand ended after 2.3 seconds | `SIT_STEPS` counted all the time | It counts only while nobody holds the box |
+| It does not get back on right away | The box touched it 11 times and was ignored | `BORED_STEPS` | Picking the box up ends it |
+| The same | The box was a few pixels above the floor | The feet had to be inside the box | 32 pixels of forgiveness |
+| The box lands in silence | It does | Nobody had thought of it | Thump |
+
+### What is new
+
+**A clear rule can still be a bad one.** None of this was a bug. The code did exactly what it was told, and the checks made sure of it. One of them even insisted that the box was slow. Checks tell you whether the program does what you meant. Only a player can tell you whether you meant the right thing.
+
+**The checks came first.** Before changing anything, the robot in the sandbox learned to play the way the player did: slowly, a little above the floor, and picking the raccoon up again at once. It failed on the old rules. That is how we know that it would notice if they came back.
+
+**Look before you land.** Landing sets the speed to 0. So `dropBox` has to keep the speed in `ebx` before it lets the box move, or it could not tell a drop from being put down gently. `ebx` is one of the registers that every function must leave the way it found them, so it survives the call.
+
+### Your turn
+
+Look for `YOUR TURN` in `src/box.asm`, in `carryBox`. Three instructions make a doughnut heavy.

@@ -26,12 +26,12 @@ They are all at the top of the file, and they decide whether the game is fun. Ch
 |---|---|---|
 | `ROUND_STEPS` | 3,600 | A round lasts 60 seconds |
 | `RESULT_STEPS` | 240 | The sign shows the result for 4 seconds |
-| `SIT_STEPS` | 120 | The raccoon sits on the box for 2 seconds, then walks off |
-| `BORED_STEPS` | 180 | After that it ignores the box for 3 seconds |
+| `SIT_STEPS` | 120 | The raccoon sits on a box that nobody holds for 2 seconds, then walks off |
+| `BORED_STEPS` | 180 | After that it ignores the box for 3 seconds, unless you pick the box up |
 | `WALK_SPEED` | 2 | 120 pixels per second |
 | `REACH` | 40 | How close counts as touching, in pixels |
 
-`CARRY_SPEED`, which makes a box with a raccoon on it heavy, is in [box.asm](box.md).
+`CARRY_SPEED`, the speed limit for a box with a raccoon on it, is in [box.asm](box.md).
 
 ## createGame
 
@@ -63,7 +63,7 @@ Stirs a number with itself, three times. The method is called xorshift. It is no
 - **Output:** the raccoon
 - **Calls:** `keepOnScreen` in [physics.asm](physics.md)
 
-Moves the raccoon sideways, if [the brain](brain.md) says it is walking, and keeps track of its patience with the box. It does not check for edges. [physics.asm](physics.md) notices when there is nothing left to stand on.
+Moves the raccoon sideways, if [the brain](brain.md) says it is walking, and keeps track of its patience with the box. While you hold the box, its patience does not run out. It does not check for edges. [physics.asm](physics.md) notices when there is nothing left to stand on.
 
 ## updateGame
 

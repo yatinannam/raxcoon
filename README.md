@@ -6,7 +6,7 @@
 
 **A raccoon moves onto your desktop. Your open windows are the level. It wants the doughnut.**
 
-Written entirely in x64 assembly. It takes about 64 KB: 3,377 bytes of raccoon pictures, 45,476 bytes of noises, and the rest is mischief.
+Written entirely in x64 assembly. It takes about 66 KB: 3,377 bytes of raccoon pictures, 47,584 bytes of noises, and the rest is mischief.
 
 ## Trash Night
 
@@ -18,7 +18,7 @@ Written entirely in x64 assembly. It takes about 64 KB: 3,377 bytes of raccoon p
 
 Get the doughnut to the bin and the sign says YAY. Otherwise it says AWW, and the raccoon looks for someone to blame.
 
-No windows open? A cardboard box drops in. The raccoon will sit on it, because it is a box.
+No windows open? A cardboard box drops in. The raccoon will sit on it, because it is a box. Hold on to the box and it stays. Let go and it has places to be.
 
 ## Moods
 
@@ -77,4 +77,4 @@ If PowerShell refuses, use `powershell -ExecutionPolicy Bypass -File .\build.ps1
 
 ## Thanks
 
-Raccoon voice: [Raccoon Chatter](https://opengameart.org/content/raccoon-chatter) by jnargus, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), shortened and made quieter. Tunes, book and blanket: [Kenney](https://opengameart.org/users/kenney), CC0. [Which is which](docs/sound.md#credits).
+Raccoon voice: [Raccoon Chatter](https://opengameart.org/content/raccoon-chatter) by jnargus, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), shortened and made quieter. Tunes, books and blanket: [Kenney](https://opengameart.org/users/kenney), CC0. [Which is which](docs/sound.md#credits).
