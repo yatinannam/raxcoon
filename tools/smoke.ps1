@@ -1760,6 +1760,13 @@ function Test-Tray($Path) {
         Click-At 500 400
         Wait-Until { -not (Test-MenuOpen) } 3 'The menu stayed open after a click elsewhere.'
         Assert (-not $process.HasExited) 'Closing the menu ended the program.'
+        # The click on the icon gave the keyboard to the taskbar. Giving it back
+        # there would do nobody any good, and bring up the tooltip of Start.
+        Open-Menu $window
+        [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
+        Wait-Until { -not (Test-MenuOpen) } 3 'Escape did not close the menu.'
+        Wait-Briefly 300
+        Assert ([Native]::GetForegroundWindow() -ne [Native]::FindWindow('Shell_TrayWnd', [NullString]::Value)) 'Closing the menu of the icon put the keyboard into the taskbar.'
         Write-Host 'Menu    opens from the icon, and closes on a click elsewhere'
 
         # Sound is the second line. Switching it off must stop what is playing, and
@@ -1832,7 +1839,7 @@ function Test-Stays($Path) {
         do {
             Wait-Briefly 500
             Assert (-not $process.HasExited) "It ended by itself with code $($process.ExitCode)."
-            Assert ($landed.Elapsed.TotalSeconds -lt 130) 'It is still awake after two quiet minutes.'
+            Assert ($landed.Elapsed.TotalSeconds -lt 130) "It is still awake after two quiet minutes. It looks like this: $([Native]::Look((Get-Pet), $drawings).Name). We heard: $((Get-Heard $Path).Name -join ' ')."
         } until ([Native]::Look((Get-Pet), $drawings).Name -like 'sleep?')
         $seconds = [Math]::Round($landed.Elapsed.TotalSeconds)
         Assert ($seconds -ge 118 -and $seconds -le 124) "It fell asleep after $seconds seconds, expected 120."
@@ -1858,6 +1865,11 @@ function Test-Stays($Path) {
         Assert ('play' -in @(Get-Heard $Path).Name) 'Choosing Play made no sound.'
         Write-Host 'Wakes   when it is time to play'
         Write-Host "Passed  $Path"
+    }
+    catch {
+        if ($Screenshot) { $null = Save-Desktop $Screenshot }
+        $film = @()
+        throw
     }
     finally {
         if ($Screenshot -and $film) { Save-Strip @($film | Group-Object Name | ForEach-Object { $_.Group[-1] }) $Screenshot }

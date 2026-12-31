@@ -28,13 +28,13 @@ Takes the icon away. Without this it would stay until the mouse passed over it.
 
 ## showMenu
 
-- **Inputs:** none
+- **Inputs:** `rcx` = the window that gets the keyboard afterwards, or 0 for none
 - **Output:** none
 - **Calls:** `nightTitle` in [nights.asm](nights.md), `ModifyMenuA`, `GetCursorPos`, `GetForegroundWindow`, `SetForegroundWindow`, `TrackPopupMenu`, `PostMessageA`, `startRound`, `switchSound`, `CheckMenuItem`, `PostQuitMessage`
 
 Opens the menu at the mouse and waits for a choice. It opens on a right click on [the raccoon](touch.md), too. Everything else stands still while the menu is open. Play starts a round of [the game](game.md). Its line says which night comes next and what is special about it, so it is written anew each time the menu opens. Sound turns [the noises](sound.md) off or on, and has a check mark while they are on. Quit asks the loop in [main.asm](main.md) to stop.
 
-You may be typing when you right-click the raccoon. So before it takes focus, it asks Windows which window has it, and afterwards gives it back. If you closed the menu by clicking somewhere else, focus is already there, and it stays there.
+The menu takes focus, and afterwards gives it to whoever the caller names. You may be typing when you right-click [the raccoon](touch.md), so it names your window. The icon names nobody: a click on it has already given focus to the taskbar, which would only show the tooltip of Start. If you closed the menu by clicking somewhere else, focus is already there, and it stays there.
 
 ## trayProc
 

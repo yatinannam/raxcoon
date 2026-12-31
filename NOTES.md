@@ -559,6 +559,8 @@ To play, you had to find a tiny icon behind a small arrow, right-click it, and c
 
 **The menu kept the keyboard.** A menu needs focus. When you came from the icon near the clock, nobody was typing anyway. But somebody who right-clicks the raccoon may be in the middle of a sentence, and after the menu had closed, the rest of it went nowhere. Now the program remembers which window had focus, and gives it back. The robot found this one. It pretended to be writing a letter.
 
+**And then it gave too much back.** One machine out of 26 said that the raccoon would not sleep. The same program had passed minutes before, and it is tempting to press the button again. We asked 16 machines instead, and 9 of them agreed. A screenshot showed a sleeping raccoon with a sign saying Start in front of its face. A click on the icon near the clock gives focus to the taskbar. We gave it back to the taskbar, and the taskbar said thank you with a tooltip that never left. Now whoever opens the menu says who gets the keyboard afterwards, and the icon says nobody. A check that fails now and then is still telling you something.
+
 **A click brings things to the front.** Windows asks each window about this with a message of its own, `WM_MOUSEACTIVATE`, and without an answer it assumes yes. From the first click on, the raccoon was in front of its own countdown. A screenshot gave it away: a hole that should have been behind the raccoon was in front of it.
 
 **Yesterday's stars.** The sign says YAY for a second and a half before the stars come out. Press Play during that time, lose the next round, and you got the stars of the round before. That is what a variable does when nobody tells it that the world has moved on.

@@ -1,17 +1,17 @@
 # Graph Report - raxcoon  (2026-12-31)
 
 ## Corpus Check
-- 26 files · ~42,327 words
+- 26 files · ~42,576 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 21 file(s) not represented in the graph (top: .asm 17, (none) 2, .manifest 1)
 
 ## Summary
-- 385 nodes · 772 edges · 36 communities (35 shown, 1 thin omitted)
+- 385 nodes · 773 edges · 36 communities (35 shown, 1 thin omitted)
 - Extraction: 100% EXTRACTED · 0% INFERRED · 0% AMBIGUOUS
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `0a2db233`
+- Built from commit: `474745a0`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 

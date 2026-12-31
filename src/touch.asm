@@ -91,6 +91,9 @@ clicked:
     call    startDream
     jmp     done
 menu:
+    ; Somebody may be typing right now. Their window gets the keyboard back.
+    WINCALL GetForegroundWindow
+    mov     rcx, rax
     call    showMenu
 done:
     add     rsp, 28h

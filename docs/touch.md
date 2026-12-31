@@ -37,7 +37,7 @@ This is not a mouse hook. Windows only tells the raccoon about the mouse while i
 
 - **Inputs:** `edx` = message, `r9` = where on the raccoon the mouse is
 - **Output:** none
-- **Calls:** `startDream`, `showMenu` in [tray.asm](tray.md)
+- **Calls:** `startDream`, `GetForegroundWindow`, `showMenu` in [tray.asm](tray.md)
 
 ## updateTouch
 

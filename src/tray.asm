@@ -143,7 +143,7 @@ removeTray ENDP
 ; ----------------------------------------------------------------------------
 ; showMenu - open the menu at the mouse, wait for a choice, and act on it
 ;
-; Inputs:  none
+; Inputs:  rcx = the window that gets the keyboard afterwards, or 0 for none
 ; Output:  none
 ; Changes: rax, rcx, rdx, r8 to r11, xmm0 to xmm5, flags, mouseX, mouseY
 ; ----------------------------------------------------------------------------
@@ -161,6 +161,7 @@ showMenu PROC FRAME
     sub     rsp, 38h
     .allocstack 38h
     .endprolog
+    mov     rsi, rcx                    ; rsi = who gets the keyboard afterwards
 
     ; The first line says which night comes next.
     call    nightTitle
@@ -168,10 +169,7 @@ showMenu PROC FRAME
 
     WINCALL GetCursorPos, ADDR mouseX
 
-    ; Without focus, the menu would stay open when the user clicks elsewhere. But
-    ; somebody may be typing right now, so remember in whose window.
-    WINCALL GetForegroundWindow
-    mov     rsi, rax
+    ; Without focus, the menu would stay open when the user clicks elsewhere.
     WINCALL SetForegroundWindow, trayIcon.hWnd
 
     ; This waits until the user picks something, and returns its number, or 0
@@ -188,6 +186,8 @@ showMenu PROC FRAME
 
     ; Give the focus back. Not if it has gone somewhere else already, because then
     ; the user closed the menu by clicking there.
+    test    rsi, rsi
+    jz      notOurs
     WINCALL GetForegroundWindow
     cmp     rax, trayIcon.hWnd
     jne     notOurs
@@ -251,6 +251,9 @@ iconUsed:
     cmp     r9d, WM_LBUTTONUP
     jne     handled
 openMenu:
+    ; The click on the icon gave the keyboard to the taskbar. It has no use for
+    ; it, and would only show the tooltip of Start. So give it to nobody.
+    xor     ecx, ecx
     call    showMenu
     jmp     handled
 
