@@ -534,3 +534,46 @@ The game had become boring, and the reason was a repair. In milestone 5c, the ra
 ### Your turn
 
 Look for `YOUR TURN` in `src/nights.asm`. Make a night of your own, with one line of text and one line in a table.
+
+## Milestone 6b: a raccoon you can touch
+
+Code: [src/touch.asm](src/touch.asm), [src/portals.asm](src/portals.asm), [src/stash.asm](src/stash.asm), `drawSprite` in [src/sprites.asm](src/sprites.asm) and `showMenu` in [src/tray.asm](src/tray.asm). Pages: [touch](docs/touch.md), [portals](docs/portals.md), [stash](docs/stash.md).
+
+### Why
+
+To play, you had to find a tiny icon behind a small arrow, right-click it, and choose Play. Every time. Now the raccoon is the button. There are also reasons to press it again: stars, hats, a stash, and holes in the desktop.
+
+### What is new
+
+**Paint in layers.** `drawSprite` used to fill the whole picture, see-through pixels included. Now it leaves the picture alone where the sprite is see-through, so one sprite can go on top of another. A hat on a raccoon and stars on a sign are the same few lines. The price is that somebody has to wipe the picture first. `clearPicture` does it with `movups`, which moves 16 bytes at once.
+
+**Do not paint outside the frame.** A sleeping raccoon has its head 13 rows further down, and so has its hat. The last rows of the hat would then land behind the picture, in memory that belongs to something else. One comparison catches both ends: `cmp esi, 32` and `jae`. The `a` in `jae` treats numbers as never negative, so a row of -1 looks like four billion, and is just as much too large as 32.
+
+**Two numbers in one register.** When the mouse moves, Windows sends one number, `lParam`, with x in its lower 16 bits and y in the 16 above. `movsx eax, r9w` takes the lower half and keeps the sign. `sar r9d, 16` moves the upper half down, and keeps the sign, too.
+
+**Many answers with one comparison.** Six messages are about the mouse, with the numbers 200h to 205h. Subtract 200h, and ask whether the result is at most 5. That is the trick with `jae` again.
+
+**Move it, and leave the rest alone.** The holes only change where the raccoon is. Its speed stays, and so it shoots out as fast as it fell in. We did not have to write anything for that. We only had to not write something.
+
+### Bugs
+
+**The menu kept the keyboard.** A menu needs focus. When you came from the icon near the clock, nobody was typing anyway. But somebody who right-clicks the raccoon may be in the middle of a sentence, and after the menu had closed, the rest of it went nowhere. Now the program remembers which window had focus, and gives it back. The robot found this one. It pretended to be writing a letter.
+
+**A click brings things to the front.** Windows asks each window about this with a message of its own, `WM_MOUSEACTIVATE`, and without an answer it assumes yes. From the first click on, the raccoon was in front of its own countdown. A screenshot gave it away: a hole that should have been behind the raccoon was in front of it.
+
+**Yesterday's stars.** The sign says YAY for a second and a half before the stars come out. Press Play during that time, lose the next round, and you got the stars of the round before. That is what a variable does when nobody tells it that the world has moved on.
+
+**Do the checks check?** This time we broke the program in 40 ways. The self-test caught 38. One got away because a check was too weak, and it is stronger now. The other was a line whose removal changed nothing. So we removed it.
+
+### The price
+
+| | Before | Now |
+|---|---|---|
+| The whole program | 73,216 bytes | 78,336 bytes |
+| Without the recordings | 25,632 bytes | 30,752 bytes |
+
+5 KB. More than half of it is 15 new drawings.
+
+### Your turn
+
+Look for `YOUR TURN` in `src/portals.asm`. Let the box fall through the holes, too.

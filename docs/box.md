@@ -1,6 +1,6 @@
 # box.asm
 
-Source: [src/box.asm](../src/box.asm). Uses [win64.inc](win64.md), [window.asm](window.md), [physics.asm](physics.md), [world.asm](world.md), [game.asm](game.md), [nights.asm](nights.md), [sound.asm](sound.md) and [clock.asm](clock.md). Called by [main.asm](main.md), [physics.asm](physics.md) and [game.asm](game.md).
+Source: [src/box.asm](../src/box.asm). Uses [win64.inc](win64.md), [window.asm](window.md), [physics.asm](physics.md), [world.asm](world.md), [game.asm](game.md), [nights.asm](nights.md), [sound.asm](sound.md) and [clock.asm](clock.md). Called by [main.asm](main.md), [physics.asm](physics.md), [portals.asm](portals.md) and [game.asm](game.md).
 
 ![The cardboard box, enlarged](box.png)
 
@@ -66,13 +66,29 @@ Lets time pass for the box. It gets soggier while the raccoon is on it, its dust
 
 - **Inputs:** `ecx` = steps taken
 - **Output:** none
-- **Calls:** `GetCursorPos`, `moveToward`, `keepOnScreen` in [physics.asm](physics.md)
+- **Calls:** `followMouse`
 
-Brings the box to the mouse pointer while you hold it. It cannot leave the screen or go through the floor.
+Brings the box to the mouse pointer while you hold it.
 
 An empty box keeps up with any mouse. With a raccoon on it, the box moves at most 40 pixels per step, which crosses a wide screen in less than a second. Without a limit, a quick hand would pull the box out from under the raccoon.
 
 The limit used to be 8, to make the box feel heavy and rounds last longer. It felt like mud instead. A game may be difficult, but not because the mouse stops working.
+
+## takeHold
+
+- **Inputs:** `rcx` = window handle, `r9` = where on it the click was
+- **Output:** `grabX`, `grabY`
+- **Calls:** `SetCapture`
+
+Remembers where your hand is, so that the box does not jump to the pointer. [The holes](portals.md) use this and the next one, too. You have only one mouse, so there is only one hand to remember.
+
+## followMouse
+
+- **Inputs:** `rcx` = an actor, `edx` = how far it may go
+- **Output:** the actor
+- **Calls:** `GetCursorPos`, `moveToward`, `keepOnScreen` in [physics.asm](physics.md)
+
+Brings something to the mouse pointer. It cannot leave the screen or go through the floor.
 
 ## dropBox
 
@@ -92,7 +108,7 @@ Lets the box fall or rest while nobody holds it, and goes thump when it lands. P
 
 - **Inputs:** `rcx` = window handle, `edx` = message, `r8` and `r9` = details
 - **Output:** the answer in `rax`, usually 0
-- **Calls:** `SetCapture`, `ReleaseCapture`, `PostQuitMessage`, `DefWindowProcA`
+- **Calls:** `takeHold`, `ReleaseCapture`, `PostQuitMessage`, `DefWindowProcA`
 
 Windows calls this for every message sent to the box. Pressing the mouse button takes hold of it, and letting go drops it. Taking hold also ends the raccoon's boredom with the box, so it gets back on when you offer.
 

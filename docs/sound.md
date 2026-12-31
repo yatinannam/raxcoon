@@ -15,11 +15,11 @@ In the order of their numbers in `pet.inc`.
 | `SOUND_FALL` | It has been falling for a quarter of a second | `fall.wav`, a real baby raccoon |
 | `SOUND_BOX` | The box hits the ground. Also [an earthquake](nights.md#windows-with-powers) | `box.wav`, a book being closed |
 | `SOUND_LAND` | The raccoon hits the ground | Arithmetic |
-| `SOUND_HOP` | It sits down on the box, or bounces off a small window | `hop.wav`, a book being put down |
+| `SOUND_HOP` | It sits down on the box, bounces off a small window, or [falls through a hole](portals.md) | `hop.wav`, a book being put down |
 | `SOUND_GRAB` | It gets the doughnut | `grab.wav`, steel drums |
 | `SOUND_YAY` | The last doughnut is in the bin | `yay.wav`, steel drums |
 | `SOUND_AWW` | The minute is over | `aww.wav`, plucked strings |
-| `SOUND_PLAY` | You choose Play | `play.wav`, plucked strings |
+| `SOUND_PLAY` | A round begins | `play.wav`, plucked strings |
 
 Sounds may overlap, with two exceptions. A new tune ends the old one, because two at once are a mess. And a raccoon that has landed stops squeaking.
 

@@ -7,7 +7,7 @@ Source: [src/sprites.asm](../src/sprites.asm). Drawings: the text files in [spri
 ## From drawing to screen
 
 1. **The drawing** is a text file, 32 letters across and 32 down. Each letter is a colour from the palette, and a dot is see-through.
-2. **The build** runs `tools/sprites.ps1`, which packs the drawing. Neighbouring pixels are often the same, so instead of every pixel it writes "this colour, so many times". The colour goes in one half of a byte and the count in the other. All 18 drawings together take 4,485 bytes. Stored as full colours, they would take 73,728.
+2. **The build** runs `tools/sprites.ps1`, which packs the drawing. Neighbouring pixels are often the same, so instead of every pixel it writes "this colour, so many times". The colour goes in one half of a byte and the count in the other. All 33 drawings together take 7,183 bytes. Stored as full colours, they would take 135,168.
 3. **The program** unpacks it with `drawSprite`, at twice its size, because 32 pixels is tiny on a modern screen.
 
 ## Change the raccoon
@@ -36,15 +36,25 @@ The face in [sprites/icon](../sprites/icon) is the icon of the program. There ar
 
 The name in the README belongs to the same family: its two Os are these eyes. When you use it, leave space around it and put nothing next to it. It has enough going on.
 
+## clearPicture
+
+- **Inputs:** `rcx` = address of the picture's first pixel
+- **Output:** a picture you can see through
+- **Calls:** nothing
+
+Sets four pixels at once, because `xmm0` has room for that many.
+
 ## drawSprite
 
-- **Inputs:** `rcx` = address of the picture's first pixel, `rdx` = address of the sprite, `r8d` = 1 to mirror it
+- **Inputs:** `rcx` = address of the picture's first pixel, `rdx` = address of the sprite, `r8d` = 1 to mirror it, `r9d` = how many rows lower to draw it
 - **Output:** none
 - **Calls:** nothing
 
 Goes through the picture one pixel at a time. When a colour has run out, it fetches the next byte: which colour now, and how many. Each pixel is written four times, as a block of two by two.
 
 It counts the pixels itself, so it always stops at the end of the picture, even if a sprite were broken.
+
+Where the sprite is see-through, it leaves the picture alone. So sprites can be drawn on top of each other, such as a hat on a raccoon. That is also what the fourth input is for: a sleeping raccoon has its head further down. Rows that would be above or below the picture are skipped. Writing them anyway would destroy whatever comes before or after it in memory.
 
 To mirror a sprite, it fills each row from the other end. There is no second set of drawings for walking left.
 

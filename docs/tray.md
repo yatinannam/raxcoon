@@ -1,6 +1,6 @@
 # tray.asm
 
-Source: [src/tray.asm](../src/tray.asm). Uses [win64.inc](win64.md), [window.asm](window.md), [game.asm](game.md), [nights.asm](nights.md) and [sound.asm](sound.md). Called by [main.asm](main.md).
+Source: [src/tray.asm](../src/tray.asm). Uses [win64.inc](win64.md), [window.asm](window.md), [game.asm](game.md), [nights.asm](nights.md) and [sound.asm](sound.md). Called by [main.asm](main.md) and [touch.asm](touch.md).
 
 The icon near the clock, and its menu with Play, Sound and Quit. Quit is the way out of the program, so the rule here is: no icon, no raccoon.
 
@@ -30,9 +30,11 @@ Takes the icon away. Without this it would stay until the mouse passed over it.
 
 - **Inputs:** none
 - **Output:** none
-- **Calls:** `nightTitle` in [nights.asm](nights.md), `ModifyMenuA`, `GetCursorPos`, `SetForegroundWindow`, `TrackPopupMenu`, `PostMessageA`, `startRound`, `switchSound`, `CheckMenuItem`, `PostQuitMessage`
+- **Calls:** `nightTitle` in [nights.asm](nights.md), `ModifyMenuA`, `GetCursorPos`, `GetForegroundWindow`, `SetForegroundWindow`, `TrackPopupMenu`, `PostMessageA`, `startRound`, `switchSound`, `CheckMenuItem`, `PostQuitMessage`
 
-Opens the menu at the mouse and waits for a choice. Everything else stands still while the menu is open. Play starts a round of [the game](game.md). Its line says which night comes next and what is special about it, so it is written anew each time the menu opens. Sound turns [the noises](sound.md) off or on, and has a check mark while they are on. Quit asks the loop in [main.asm](main.md) to stop.
+Opens the menu at the mouse and waits for a choice. It opens on a right click on [the raccoon](touch.md), too. Everything else stands still while the menu is open. Play starts a round of [the game](game.md). Its line says which night comes next and what is special about it, so it is written anew each time the menu opens. Sound turns [the noises](sound.md) off or on, and has a check mark while they are on. Quit asks the loop in [main.asm](main.md) to stop.
+
+You may be typing when you right-click the raccoon. So before it takes focus, it asks Windows which window has it, and afterwards gives it back. If you closed the menu by clicking somewhere else, focus is already there, and it stays there.
 
 ## trayProc
 

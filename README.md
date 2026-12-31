@@ -11,7 +11,13 @@
 
 **A raccoon moves onto your desktop. Your open windows are the level. It wants the doughnut.**
 
-Written entirely in x64 assembly. It takes 71.5 KB: 4,485 bytes of pictures, 2,022 bytes of icon, 47,584 bytes of noises, and the rest is mischief.
+Written entirely in x64 assembly. It takes 76.5 KB: 7,183 bytes of pictures, 2,022 bytes of icon, 47,584 bytes of noises, and the rest is mischief.
+
+## Click the raccoon
+
+| ![Click the raccoon, and it dreams of a doughnut. Click the doughnut, and a round begins](docs/play.gif) | ![A mouse strokes the raccoon. It sits down, closes its eyes, and there is a heart](docs/stroke.gif) |
+|:---:|:---:|
+| **Click it.** It dreams of a doughnut. **Click the dream**, and the night begins | **Stroke it.** It has earned that. Probably |
 
 ## Trash Night
 
@@ -27,14 +33,20 @@ No windows open? A cardboard box drops in. The raccoon will sit on it, because i
 
 ## It gets stranger every night
 
-| ![A raccoon carrying a doughnut to a bin with a sign that says N1, then YAY](docs/night-1.gif) | ![A raccoon on a cardboard box that gets soggy and falls apart under it](docs/night-2.gif) | ![A raccoon bouncing higher and higher on a small window](docs/night-3.gif) |
+| ![A raccoon carrying a doughnut to a bin with a sign that says N1, then YAY](docs/night-1.gif) | ![A raccoon on a cardboard box that gets soggy and falls apart under it](docs/night-2.gif) | ![A raccoon bouncing higher and higher on a small window](docs/night-3.gif) | ![A raccoon walking into a purple hole and falling out of another one](docs/night-4.gif) |
+|:---:|:---:|:---:|:---:|
+| **Night 1** | **Night 2** | **Night 3** | **Night 4** |
+| One doughnut. Easy | Boxes get soggy. Five seconds, then splat | Your windows wake up | There are holes in your desktop |
+
+On the third night, a small window is a trampoline and a wide one is a conveyor belt. Shake a window from side to side, and there is an earthquake. The doughnut comes loose. On the fourth, whatever goes into one hole comes out of the other, and you decide where they are. [All the powers](docs/nights.md).
+
+Nights 5 to 7 are still being dreamed up. Bring a towel.
+
+## Riches
+
+| ![Three bins with one, two and three stars](docs/prize-stars.png) | ![Four raccoons with a party hat, a rain hat, a propeller cap and a wizard hat](docs/prize-hats.png) | ![One doughnut, a pile of three, and a pile of six](docs/prize-stash.png) |
 |:---:|:---:|:---:|
-| **Night 1** | **Night 2** | **Night 3** |
-| One doughnut. Easy | Boxes get soggy. Five seconds, then splat | Your windows wake up |
-
-On the third night, a small window is a trampoline and a wide one is a conveyor belt. Shake a window from side to side, and there is an earthquake. The doughnut comes loose. [All the powers](docs/nights.md).
-
-Nights 4 to 7 are still being dreamed up. There will be portals.
+| **Stars** for being quick | **A hat** for every night you win | **A stash** next to its bed |
 
 ## Moods
 
@@ -48,7 +60,7 @@ After a round it tidies up, walks to a corner and naps. Between rounds it stands
 
 ![A falling raccoon, a flat one, a doughnut, a bin that says YAY and a sleeping raccoon, each above the shape of its sound](docs/noises.png)
 
-The squeak is a real baby raccoon. The flop and the footsteps are arithmetic. Trying to sleep, or in a meeting? Click the icon near the clock, then Sound.
+The squeak is a real baby raccoon. The flop and the footsteps are arithmetic. Trying to sleep, or in a meeting? Right-click the raccoon, then Sound.
 
 ## House rules
 
@@ -57,7 +69,7 @@ These are for the raccoon.
 - **Hands off the windows.** It never moves, resizes or closes yours.
 - **No snooping.** No internet, no keyboard or mouse hooks, no reading what your windows say.
 - **No master key.** It never asks to be administrator.
-- **Out when asked.** Right-click its icon near the clock and choose Quit. If it ever freezes, a watchdog shows it out within about 15 seconds. Yes, the raccoon has a dog.
+- **Out when asked.** Right-click it and choose Quit. If it ever freezes, a watchdog shows it out within about 15 seconds. Yes, the raccoon has a dog.
 - **Only toys from [the list](src/allowed-imports.txt).** If it uses any other Windows function, the build deletes it.
 
 New versions spend their first night in a [throwaway virtual machine](docs/build.md), not on anyone's desktop.
@@ -70,22 +82,22 @@ You need Windows 11, or Windows 10 from 2018 or later, and the free Visual Studi
 .\build.ps1 -Release -Run
 ```
 
-Then right-click the raccoon's icon near the clock, and choose Play. The icon may be hiding behind the small arrow.
+A raccoon falls from the sky. Click it. For Sound and Quit, right-click it, or its icon near the clock.
 
 If PowerShell refuses, use `powershell -ExecutionPolicy Bypass -File .\build.ps1 -Release -Run`. If your antivirus growls at a tiny unsigned program, that is its job. Leave it on. All the source is here to read.
 
 ## Raccoon school
 
-**Learned:** falling, standing on windows, loving boxes, stealing one doughnut, blinking, squeaking, bouncing, causing earthquakes.
+**Learned:** falling, standing on windows, loving boxes, stealing one doughnut, blinking, squeaking, bouncing, causing earthquakes, wearing hats, falling through holes.
 
-**Still to learn:** portals, floods, gravity the other way round, meeting itself, being thrown, manners.
+**Still to learn:** floods, gravity the other way round, meeting itself, being thrown, manners.
 
 <details>
 <summary>Rummage through the bins</summary>
 
 - [PLAN.md](PLAN.md): where this is going
 - [NOTES.md](NOTES.md): what each milestone taught, for people new to assembly
-- The code, one page per file: [main](docs/main.md), [clock](docs/clock.md), [physics](docs/physics.md), [world](docs/world.md), [brain](docs/brain.md), [box](docs/box.md), [game](docs/game.md), [nights](docs/nights.md), [sound](docs/sound.md), [window](docs/window.md), [sprites](docs/sprites.md), [tray](docs/tray.md), [win64](docs/win64.md)
+- The code, one page per file: [main](docs/main.md), [clock](docs/clock.md), [physics](docs/physics.md), [world](docs/world.md), [brain](docs/brain.md), [box](docs/box.md), [game](docs/game.md), [nights](docs/nights.md), [portals](docs/portals.md), [touch](docs/touch.md), [stash](docs/stash.md), [sound](docs/sound.md), [window](docs/window.md), [sprites](docs/sprites.md), [tray](docs/tray.md), [win64](docs/win64.md)
 - [docs/build.md](docs/build.md): how it is built, checked and sandboxed
 - [graphify-out/GRAPH_REPORT.md](graphify-out/GRAPH_REPORT.md): a generated map of the docs and scripts
 

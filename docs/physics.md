@@ -1,6 +1,6 @@
 # physics.asm
 
-Source: [src/physics.asm](../src/physics.asm). Uses [win64.inc](win64.md), [clock.asm](clock.md), [world.asm](world.md), [box.asm](box.md), [brain.asm](brain.md), [game.asm](game.md), [nights.asm](nights.md) and [window.asm](window.md). Called by [main.asm](main.md).
+Source: [src/physics.asm](../src/physics.asm). Uses [win64.inc](win64.md), [clock.asm](clock.md), [world.asm](world.md), [box.asm](box.md), [brain.asm](brain.md), [game.asm](game.md), [nights.asm](nights.md), [portals.asm](portals.md), [touch.asm](touch.md), [stash.asm](stash.md) and [window.asm](window.md). Called by [main.asm](main.md).
 
 Gravity, landing, and riding on windows.
 
@@ -85,7 +85,7 @@ Puts the raccoon just above the top of the screen, so that it falls into view.
 - **Output:** none
 - **Calls:** `findFloor`, `keepOnScreen`
 
-Called when Windows says that a setting or the screen changed. The taskbar may have moved, so look again, and wake up whoever was standing on it.
+Called when Windows says that a setting or the screen changed. The taskbar may have moved, so look again, and wake up whoever was standing on it. [The stash](stash.md) goes along.
 
 ## updateActor
 
@@ -99,7 +99,7 @@ Lets one actor ride or fall. If the raccoon lands, `bounce` may send it straight
 
 - **Inputs:** none
 - **Output:** none
-- **Calls:** `stepsDue`, `scanWindows`, `tidyBox`, `feelWindows`, `changeBox`, `carryBox`, `dropBox`, `walkPet`, `updateActor`, `hopOnBox`, `think`, `updateGame`, `keepAwake`, `showActor`, `wakeAfter`
+- **Calls:** `stepsDue`, `scanWindows`, `tidyBox`, `feelWindows`, `changeBox`, `carryBox`, `dropBox`, `walkPet`, `updateActor`, `hopOnBox`, `updatePortals`, `think`, `updateGame`, `updateTouch`, `keepAwake`, `showActor`, `wakeAfter`
 
 Brings everything up to date, then decides when to wake up again. The less there is to do, the less it does:
 

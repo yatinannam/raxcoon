@@ -1,20 +1,23 @@
 # nights.asm
 
-Source: [src/nights.asm](../src/nights.asm). Uses [win64.inc](win64.md), [game.asm](game.md), [box.asm](box.md), [physics.asm](physics.md), [world.asm](world.md) and [sound.asm](sound.md). Called by [game.asm](game.md), [physics.asm](physics.md), [box.asm](box.md) and [tray.asm](tray.md).
+Source: [src/nights.asm](../src/nights.asm). Uses [win64.inc](win64.md), [game.asm](game.md), [box.asm](box.md), [physics.asm](physics.md), [world.asm](world.md), [sprites.asm](sprites.md) and [sound.asm](sound.md). Called by [game.asm](game.md), [physics.asm](physics.md), [box.asm](box.md) and [tray.asm](tray.md).
 
 What is different every night. Win one, and the next has another rule. Lose, and you try the same one again. After the last night comes the first.
 
-| Night | Doughnuts | What is different |
-|---|---|---|
-| 1 | 1 | Nothing. Learn how it works |
-| 2 | 2 | [Boxes get soggy](box.md#soggy-boxes) |
-| 3 | 3 | Boxes get soggy, and windows have powers |
+| Night | Doughnuts | What is different | The hat for winning |
+|---|---|---|---|
+| 1 | 1 | Nothing. Learn how it works | A party hat |
+| 2 | 2 | [Boxes get soggy](box.md#soggy-boxes) | A rain hat |
+| 3 | 3 | Boxes get soggy, and windows have powers | A cap with a propeller |
+| 4 | 4 | Boxes get soggy, and there are [two holes in the desktop](portals.md) | A wizard's hat |
 
-Four more are planned. Which night you have reached is forgotten when you quit, because the raccoon writes nothing to your PC.
+![The four hats, on a raccoon that stands, sits and is pleased](prize-hats.png)
+
+Three more are planned. Which night you have reached is forgotten when you quit, because the raccoon writes nothing to your PC.
 
 ## A night is a line in a table
 
-Each line holds the text for the menu, the number of doughnuts, and the rules. Every rule is one bit, so a night can have any mix of them. The rest of the program asks `nightRules` which ones hold right now. Outside a round it is 0, and then a window is only a window.
+Each line holds the text for the menu, the number of doughnuts, the rules, and the hat. Every rule is one bit, so a night can have any mix of them. The rest of the program asks `nightRules` which ones hold right now. Outside a round it is 0, and then a window is only a window.
 
 To make your own night, look for `YOUR TURN` in the file. It takes two lines and no code.
 
@@ -49,8 +52,10 @@ They are at the top of the file. Speeds are per step, and there are 60 steps in 
 ## startNight and nextNight
 
 - **Inputs:** `night`
-- **Output:** `nightRules` and `snacksWanted`, or the next `night`
+- **Output:** `nightRules` and `snacksWanted`, or the next `night` and a hat
 - **Calls:** nothing
+
+The raccoon wears the hat until it wins another one.
 
 ## nightTitle
 
