@@ -14,3 +14,4 @@ C C89B62  cardboard
 B A97C48  cardboard in the shade
 S 7A5730  folds and holes
 T E6D2A8  tape
+V 8468CF  magic
