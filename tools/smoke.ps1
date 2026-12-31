@@ -121,6 +121,27 @@ public static class Native {
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr window, System.Text.StringBuilder name, int size);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
 
+    // How many seconds this computer has lost since the first call, because it
+    // was too busy to run anybody. Asks for a rest of 10 milliseconds over and
+    // over, and adds up what it got beyond a tenth of a second.
+    static long stalled = -1;
+    public static double Stalled() {
+        if (System.Threading.Interlocked.CompareExchange(ref stalled, 0, -1) == -1) {
+            var thread = new System.Threading.Thread(() => {
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                while (true) {
+                    clock.Restart();
+                    System.Threading.Thread.Sleep(10);
+                    long ticks = clock.ElapsedTicks;
+                    if (ticks > System.Diagnostics.Stopwatch.Frequency / 10) System.Threading.Interlocked.Add(ref stalled, ticks);
+                }
+            });
+            thread.IsBackground = true;
+            thread.Start();
+        }
+        return System.Threading.Interlocked.Read(ref stalled) / (double)System.Diagnostics.Stopwatch.Frequency;
+    }
+
     // Minimises every ordinary window, or hides those that refuse. Returns a
     // description of each.
     public static string[] ClearDesktop(bool hide) {
@@ -1273,6 +1294,7 @@ function Test-Win($Path) {
 function Test-Lose($Path) {
     $process = Start-Round $Path
     $clock = [Diagnostics.Stopwatch]::StartNew()
+    $null = [Native]::Stalled()
     try {
         Wait-Until { (Read-Sign) -ne 'N1' } 3 'The sign never starts to count down.'
         $sign = Read-Sign
@@ -1314,10 +1336,15 @@ function Test-Lose($Path) {
 
         $sign = [int](Read-Sign)
         $right = 60 - $clock.Elapsed.TotalSeconds
+        # When the whole computer stands still, so does the round. The raccoon does
+        # not rush through what it missed.
+        $right += [Native]::Stalled()
         Assert ([Math]::Abs($sign - $right) -le 1.5) "The sign says $sign, but $([Math]::Round($right, 1)) seconds are left."
-        Wait-Until { (Read-Sign) -eq 'AWW' } (63 - $clock.Elapsed.TotalSeconds) "Time is up, but the sign says $(Read-Sign)."
-        $seconds = [Math]::Round($clock.Elapsed.TotalSeconds, 1)
-        Assert ($seconds -ge 58.5 -and $seconds -le 61.5) "The round lasted $seconds seconds, expected 60."
+        Wait-Until { (Read-Sign) -eq 'AWW' } (63 + [Native]::Stalled() - $clock.Elapsed.TotalSeconds) "Time is up, but the sign says $(Read-Sign)."
+        $stalled = [Math]::Round([Native]::Stalled(), 1)
+        if ($stalled) { Write-Host "Stalled the computer stood still for $stalled seconds. They do not count" }
+        $seconds = [Math]::Round($clock.Elapsed.TotalSeconds - $stalled, 1)
+        Assert ($seconds -ge 58.5 -and $seconds -le 61.5) "The round lasted $seconds seconds, expected 60. That leaves out $stalled in which the computer stood still."
         Write-Host "Lost    after $seconds seconds of doing nothing, not counting a pause for the menu, and the sign says AWW"
 
         Assert-CleanEnding
