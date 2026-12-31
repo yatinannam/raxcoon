@@ -3,7 +3,8 @@
 ;
 ; The raccoon walks by itself and nobody can steer it. The player moves windows
 ; and the box around it. Get the snacks to the bin before the time is up. Win,
-; and the next night has another rule. See nights.asm.
+; and the next night has another rule. See nights.asm. Between rounds, the same
+; window shows the snack it is dreaming of. See touch.asm.
 ; ============================================================================
 
 INCLUDE win64.inc
@@ -29,16 +30,29 @@ EXTERN floorY:DWORD                     ; in physics.asm
 EXTERN keepOnScreen:PROC
 EXTERN pet:ACTOR
 EXTERN screenInfo:MONITORINFO
+EXTERN closePortals:PROC                ; in portals.asm
+EXTERN openPortals:PROC
 EXTERN spriteBin:BYTE                   ; in sprites.asm
 EXTERN spriteSnack:BYTE
+EXTERN spriteStars1:BYTE
+EXTERN spriteStars2:BYTE
+EXTERN spriteStars3:BYTE
 EXTERN playSound:PROC                   ; in sound.asm
+EXTERN hideStash:PROC                   ; in stash.asm
+EXTERN showStash:PROC
+EXTERN stashed:DWORD
+EXTERN dreamLeft:DWORD                  ; in touch.asm
+EXTERN endDream:PROC
+EXTERN startDream:PROC
 EXTERN createActor:PROC                 ; in window.asm
 EXTERN showActor:PROC
 
 ; Everything here is counted in steps, 60 to a second. These numbers decide
 ; whether the game is fun, so expect them to change.
 ROUND_STEPS     EQU 60 * 60             ; a round lasts a minute
-RESULT_STEPS    EQU 4 * 60              ; how long the sign says YAY or AWW
+RESULT_STEPS    EQU 4 * 60              ; how long the bin stays after that
+THREE_STARS     EQU 20 * 60             ; for so much time left at the end
+TWO_STARS       EQU 10 * 60
 SIT_STEPS       EQU 2 * 60              ; how long a raccoon sits on a box
 BORED_STEPS     EQU 3 * 60              ; before it wants a box again by itself
 MESSAGE_STEPS   EQU 90                  ; how long the sign says anything else
@@ -55,12 +69,9 @@ PUBLIC awwText, yayText
 snackName       DB "RaxcoonSnack", 0
 binName         DB "RaxcoonBin", 0
 
-; What the sign can say: how many letters, then their numbers in the font in
-; sprites.asm. 0 to 9 are the digits, 10 is A, 11 is W and 12 is Y.
-LETTER_N        EQU 13
-SLASH           EQU 14
-yayText         DB 3, 12, 10, 12
-awwText         DB 3, 10, 11, 11
+; What the sign can say: how many letters, then their numbers in the font.
+yayText         DB 3, LETTER_Y, LETTER_A, LETTER_Y
+awwText         DB 3, LETTER_A, LETTER_W, LETTER_W
 
 .data?
 
@@ -72,6 +83,7 @@ snack           ACTOR <>
 bin             ACTOR <>
 gameState       DWORD ?                 ; NO_ROUND, PLAYING or ROUND_OVER
 stepsLeft       DWORD ?                 ; until this round, or its result, ends
+starsWon        QWORD ?                 ; their drawing. 0 when lost, or once shown
 hasSnack        DWORD ?                 ; 1 while the raccoon carries the snack
 snacksDone      DWORD ?                 ; how many are in the bin
 homeward        DWORD ?                 ; 1 while it goes to a corner for a nap
@@ -127,8 +139,12 @@ startRound PROC FRAME
     xor     eax, eax
     mov     boredLeft, eax
     mov     snacksDone, eax
+    mov     bin.top, rax                ; no stars yet,
+    mov     starsWon, rax               ; and none left over from the last round
     mov     homeward, eax               ; whatever it had planned, it can wait
     call    startNight
+    call    endDream                    ; this is real now
+    call    hideStash
 
     ; The time when someone first presses Play is as good as rolling dice.
     cmp     randomState, 0
@@ -165,6 +181,7 @@ seeded:
     WINCALL showActor, ADDR bin
     WINCALL ShowWindow, bin.window, SW_SHOWNOACTIVATE
 
+    call    openPortals                 ; if it is that kind of night
     call    bringBox                    ; a dry one, even with windows open
     mov     ecx, SOUND_PLAY
     call    playSound
@@ -356,6 +373,7 @@ goHome:
 home:
     mov     homeward, 0
     mov     quietTime, SLEEP_AFTER - NAP_SOON
+    call    showStash
 done:
     add     rsp, 20h
     pop     rbx
@@ -398,18 +416,13 @@ updateGame PROC FRAME
     call    playSound
 carrying:
     ; It balances the snack on its head. Both hands are busy scheming.
-    mov     eax, pet.x
-    mov     snack.x, eax
-    mov     eax, headDrop               ; some poses are lower than others
-    sub     eax, PET_SIZE - 8
-    shl     eax, PIXEL_SHIFT
-    add     eax, pet.y
-    mov     snack.y, eax
+    call    overHead
     WINCALL isNear, ADDR pet, ADDR bin
     test    eax, eax
     jz      show
 
     ; In the bin it goes. Is that enough for tonight?
+    inc     stashed
     mov     eax, snacksDone
     inc     eax
     mov     snacksDone, eax
@@ -430,6 +443,14 @@ show:
     jmp     done
 
 won:
+    lea     rax, spriteStars1
+    lea     rcx, spriteStars2
+    lea     rdx, spriteStars3
+    cmp     stepsLeft, TWO_STARS
+    cmovge  rax, rcx
+    cmp     stepsLeft, THREE_STARS
+    cmovge  rax, rdx
+    mov     starsWon, rax
     call    nextNight
     lea     rax, yayText
     mov     ecx, SOUND_YAY
@@ -442,13 +463,26 @@ roundOver:
     mov     bin.shownSprite, 0          ; paint the sign again
     mov     gameState, ROUND_OVER
     mov     stepsLeft, RESULT_STEPS
+    mov     messageLeft, MESSAGE_STEPS
     mov     nightRules, 0
     mov     boredLeft, 0
     mov     homeward, 1
     call    playSound
     WINCALL ShowWindow, snack.window, SW_HIDE
     call    foldBox
+    call    closePortals
 showResult:
+    ; First the YAY, and then how well that went.
+    cmp     messageLeft, 0
+    jg      sameSign
+    mov     rax, starsWon
+    test    rax, rax
+    jz      sameSign                    ; shown already, or there was no YAY
+    mov     starsWon, 0
+    mov     bin.top, rax
+    mov     bin.text, 0
+    mov     bin.shownSprite, 0          ; paint the sign again
+sameSign:
     WINCALL showActor, ADDR bin
     cmp     stepsLeft, 0
     jg      done
@@ -456,10 +490,34 @@ showResult:
     ; Clean up. Raccoons never do.
     mov     gameState, NO_ROUND
     WINCALL ShowWindow, bin.window, SW_HIDE
+    call    startDream                  ; and it is hungry again
 done:
     add     rsp, 28h
     ret
 updateGame ENDP
+
+
+; ----------------------------------------------------------------------------
+; overHead - put the snack, or the dream of one, right above its head
+;
+; Inputs:  pet, headDrop
+; Output:  the snack's x and y
+; Changes: rax, rcx, flags
+; ----------------------------------------------------------------------------
+overHead PROC
+    mov     eax, pet.x
+    mov     snack.x, eax
+    mov     eax, headDrop               ; some poses are lower than others
+    sub     eax, PET_SIZE - 8
+    shl     eax, PIXEL_SHIFT
+    add     eax, pet.y
+    mov     ecx, screenInfo.workTop
+    shl     ecx, PIXEL_SHIFT
+    cmp     eax, ecx
+    cmovl   eax, ecx                    ; the sky is the limit
+    mov     snack.y, eax
+    ret
+overHead ENDP
 
 
 ; ----------------------------------------------------------------------------
@@ -546,6 +604,8 @@ isNear ENDP
 ; ----------------------------------------------------------------------------
 ; propProc - Windows calls this for messages sent to the snack or the bin
 ;
+; Click a dream, and it comes true.
+;
 ; Inputs:  rcx = window handle, edx = message, r8 = wParam, r9 = lParam
 ; Output:  rax = the answer
 ; Changes: rcx, rdx, r8 to r11, xmm0 to xmm5, flags
@@ -556,6 +616,17 @@ propProc PROC FRAME
     .endprolog
     cmp     edx, WM_DESTROY
     je      destroyed
+    cmp     edx, WM_LBUTTONUP
+    jne     notForUs
+    cmp     rcx, snack.window
+    jne     notForUs                    ; the bin is not a button
+    cmp     dreamLeft, 0
+    je      notForUs                    ; and neither is a real doughnut
+    call    startRound
+    xor     eax, eax
+    add     rsp, 28h
+    ret
+notForUs:
     WINCALL DefWindowProcA
     add     rsp, 28h
     ret

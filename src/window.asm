@@ -7,9 +7,11 @@ INCLUDE pet.inc
 
 EXTERN floorChanged:PROC                ; in physics.asm
 EXTERN pet:ACTOR
-EXTERN drawSprite:PROC                  ; in sprites.asm
+EXTERN clearPicture:PROC                ; in sprites.asm
+EXTERN drawSprite:PROC
 EXTERN drawText:PROC
 EXTERN spriteIdle:BYTE
+EXTERN touchPet:PROC                    ; in touch.asm
 
 .const
 
@@ -204,7 +206,17 @@ paintActor PROC FRAME
     mov     [rbx].ACTOR.shownSprite, rdx
     mov     r8d, [rbx].ACTOR.facingLeft
     mov     [rbx].ACTOR.shownFacing, r8d
-    WINCALL drawSprite, pixels, rdx, r8
+    WINCALL clearPicture, pixels
+    mov     r8d, [rbx].ACTOR.facingLeft
+    WINCALL drawSprite, pixels, [rbx].ACTOR.sprite, r8, 0
+
+    ; A hat on the raccoon, or stars on the sign.
+    cmp     [rbx].ACTOR.top, 0
+    je      nothingOnTop
+    mov     r8d, [rbx].ACTOR.facingLeft
+    mov     r9d, [rbx].ACTOR.topDrop
+    WINCALL drawSprite, pixels, [rbx].ACTOR.top, r8, r9
+nothingOnTop:
     cmp     [rbx].ACTOR.text, 0
     je      noText
     WINCALL drawText, pixels, [rbx].ACTOR.text
@@ -292,11 +304,32 @@ petProc PROC FRAME
     je      lookAgain
     cmp     edx, WM_DISPLAYCHANGE       ; the screen changed size
     je      lookAgain
+    cmp     edx, WM_MOUSEACTIVATE
+    je      stayBehind
+    ; The numbers from WM_MOUSEMOVE to WM_RBUTTONUP are all about the mouse. Take
+    ; away the first, and one comparison finds them all. Smaller ones have become
+    ; negative, and ja sees those as huge.
+    lea     eax, [rdx - WM_MOUSEMOVE]
+    cmp     eax, WM_RBUTTONUP - WM_MOUSEMOVE
+    jbe     touched
 
     ; Not a message we care about, so let Windows do the usual thing. The
     ; arguments are still in the registers they arrived in, so there is nothing
     ; to load.
     WINCALL DefWindowProcA
+    add     rsp, 28h
+    ret
+
+stayBehind:
+    ; Windows is about to bring whatever was clicked to the front. There, the
+    ; raccoon would hide the countdown. Click it, but leave it where it is.
+    mov     eax, MA_NOACTIVATE
+    add     rsp, 28h
+    ret
+
+touched:
+    call    touchPet                    ; the arguments are still in place
+    xor     eax, eax
     add     rsp, 28h
     ret
 

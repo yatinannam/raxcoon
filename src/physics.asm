@@ -26,7 +26,10 @@ EXTERN updateGame:PROC
 EXTERN walkPet:PROC
 EXTERN bounce:PROC                      ; in nights.asm
 EXTERN feelWindows:PROC
+EXTERN updatePortals:PROC               ; in portals.asm
 EXTERN keepAwake:PROC                   ; in sound.asm
+EXTERN stash:ACTOR                      ; in stash.asm
+EXTERN updateTouch:PROC                 ; in touch.asm
 EXTERN showActor:PROC                   ; in window.asm
 EXTERN findEntry:PROC                   ; in world.asm
 EXTERN findSurface:PROC
@@ -388,6 +391,10 @@ floorChanged PROC FRAME
     call    findFloor
     WINCALL keepOnScreen, ADDR pet
     WINCALL keepOnScreen, ADDR box
+    WINCALL keepOnScreen, ADDR stash
+    mov     eax, floorY
+    mov     stash.y, eax                ; doughnuts do not fall, they are too lazy
+    WINCALL showActor, ADDR stash
 
     ; Whoever was on the floor may be standing on nothing now. Those on a
     ; window are fine, as the window did not go anywhere.
@@ -575,10 +582,14 @@ boxDone:
     call    walkPet
     WINCALL updateActor, ADDR pet, rbx, rsi
     call    hopOnBox
+    mov     ecx, ebx
+    call    updatePortals
     mov     ecx, edi
     call    think
     mov     ecx, ebx
     call    updateGame
+    mov     ecx, edi
+    call    updateTouch
     mov     ecx, edi
     call    keepAwake
     WINCALL showActor, ADDR pet

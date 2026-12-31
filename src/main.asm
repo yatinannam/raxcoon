@@ -13,6 +13,8 @@ EXTERN createBox:PROC                   ; in box.asm
 EXTERN createGame:PROC                  ; in game.asm
 EXTERN makeSounds:PROC                  ; in sound.asm
 EXTERN openSounds:PROC
+EXTERN createPortals:PROC               ; in portals.asm
+EXTERN createStash:PROC                 ; in stash.asm
 EXTERN createCanvas:PROC                ; in window.asm
 EXTERN createPet:PROC
 EXTERN createTray:PROC                  ; in tray.asm
@@ -90,14 +92,21 @@ start PROC FRAME
     call    createCanvas
     test    rax, rax
     jz      failed
+    ; A new window goes in front of the older ones. The raccoon has to come after
+    ; the portals, or they would hide it. And the bin has to come after the
+    ; raccoon, or a big furry head would hide the countdown.
     call    createBox
+    test    rax, rax
+    jz      failed
+    call    createPortals
+    test    rax, rax
+    jz      failed
+    call    createStash
     test    rax, rax
     jz      failed
     call    createPet
     test    rax, rax
     jz      failed
-    ; A new window goes in front of the older ones. The bin has to come after
-    ; the raccoon, or a big furry head would hide the countdown.
     call    createGame
     test    rax, rax
     jz      failed

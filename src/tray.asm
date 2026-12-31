@@ -151,12 +151,15 @@ showMenu PROC FRAME
     ; rbx is one of the registers a procedure must hand back unchanged. That
     ; also means the functions we call will not disturb it, so it is a good
     ; place to keep something across a call. Save it first, restore it last.
+    ; rsi is another.
     push    rbx
     .pushreg rbx
-    ; TrackPopupMenu takes 7 arguments: 20h + 3 * 8 = 38h. The push already
-    ; moved rsp by 8, so round up to 40h to keep it a multiple of 16.
-    sub     rsp, 40h
-    .allocstack 40h
+    push    rsi
+    .pushreg rsi
+    ; TrackPopupMenu takes 7 arguments: 20h + 3 * 8 = 38h. The call to us and the
+    ; two pushes moved rsp by 24, and 24 + 38h is a multiple of 16. Good.
+    sub     rsp, 38h
+    .allocstack 38h
     .endprolog
 
     ; The first line says which night comes next.
@@ -165,7 +168,10 @@ showMenu PROC FRAME
 
     WINCALL GetCursorPos, ADDR mouseX
 
-    ; Without focus, the menu would stay open when the user clicks elsewhere.
+    ; Without focus, the menu would stay open when the user clicks elsewhere. But
+    ; somebody may be typing right now, so remember in whose window.
+    WINCALL GetForegroundWindow
+    mov     rsi, rax
     WINCALL SetForegroundWindow, trayIcon.hWnd
 
     ; This waits until the user picks something, and returns its number, or 0
@@ -179,6 +185,14 @@ showMenu PROC FRAME
     ; Microsoft's documentation asks for this. An empty message to ourselves
     ; stops the menu from closing at once the next time it opens.
     WINCALL PostMessageA, trayIcon.hWnd, WM_NULL, 0, 0
+
+    ; Give the focus back. Not if it has gone somewhere else already, because then
+    ; the user closed the menu by clicking there.
+    WINCALL GetForegroundWindow
+    cmp     rax, trayIcon.hWnd
+    jne     notOurs
+    WINCALL SetForegroundWindow, rsi
+notOurs:
 
     cmp     ebx, MENU_PLAY
     je      play
@@ -200,7 +214,8 @@ play:
     call    startRound
 
 done:
-    add     rsp, 40h
+    add     rsp, 38h
+    pop     rsi
     pop     rbx
     ret
 showMenu ENDP

@@ -19,6 +19,8 @@ EXTERN spriteBlink:BYTE                 ; in sprites.asm
 EXTERN spriteFall1:BYTE
 EXTERN spriteFall2:BYTE
 EXTERN spriteGlance:BYTE
+EXTERN spriteHappy1:BYTE
+EXTERN spriteHappy2:BYTE
 EXTERN spriteIdle:BYTE
 EXTERN spriteLand:BYTE
 EXTERN spriteSit:BYTE
@@ -27,6 +29,7 @@ EXTERN spriteSleep2:BYTE
 EXTERN spriteWalk1:BYTE
 EXTERN spriteWalk2:BYTE
 EXTERN playSound:PROC                   ; in sound.asm
+EXTERN stroked:DWORD                    ; in touch.asm
 EXTERN __ImageBase:BYTE                 ; the linker's name for our first byte
 
 ; What can be true about the raccoon right now. Each fact is one bit, so that
@@ -37,6 +40,7 @@ BORED           EQU 4                   ; it has had enough of the box for now
 ERRAND          EQU 8                   ; it has somewhere to go
 QUIET           EQU 16                  ; nothing has happened for a long time
 FILM_OVER       EQU 32                  ; the film got to its end just now
+STROKED_ENOUGH  EQU 64                  ; somebody is being very nice to it
 
 ANY             EQU 0FFh                ; any state at all
 
@@ -55,6 +59,7 @@ RULE ENDS
 rules           RULE <ANY, IN_AIR, 0, IS_FALLING>
                 RULE <1 SHL IS_FALLING, 0, 0, IS_LANDING>
                 RULE <1 SHL IS_LANDING, 0, FILM_OVER, IS_LANDING>
+                RULE <ANY, STROKED_ENOUGH, ERRAND, IS_PLEASED>
                 RULE <ANY, QUIET, 0, IS_SLEEPING>
                 RULE <ANY, ON_BOX, BORED, IS_SITTING>
                 RULE <ANY, ERRAND, 0, IS_WALKING>
@@ -116,6 +121,10 @@ breathing       SHOT <IMAGEREL spriteSleep2, 54, 26, 0>
                 SHOT <IMAGEREL spriteSleep1, 54, 26, 0>
                 SHOT <IMAGEREL breathing, 0, 0, 0>
 
+pleasedFilm     SHOT <IMAGEREL spriteHappy1, 30, 6, 0>
+                SHOT <IMAGEREL spriteHappy2, 30, 6, 0>
+                SHOT <IMAGEREL pleasedFilm, 0, 0, 0>
+
 ; Which film belongs to which state, in the order of the numbers in pet.inc.
 films           DD IMAGEREL idleFilm
                 DD IMAGEREL walkingFilm
@@ -123,6 +132,7 @@ films           DD IMAGEREL idleFilm
                 DD IMAGEREL landingFilm
                 DD IMAGEREL sittingFilm
                 DD IMAGEREL sleepingFilm
+                DD IMAGEREL pleasedFilm
 
 .data?
 
@@ -221,8 +231,13 @@ busy:
     or      r8d, ERRAND
 notBusy:
 
-    ; Has anything happened? A round, a player with a box, or being somewhere
-    ; else than the window on the screen says.
+    ; Has anything happened? A hand on its fur, a round, a player with a box, or
+    ; being somewhere else than the window on the screen says.
+    cmp     stroked, STROKE_ENOUGH
+    jl      notStroked
+    or      r8d, STROKED_ENOUGH
+    jmp     awake
+notStroked:
     cmp     gameState, PLAYING
     je      awake
     cmp     boxHeld, 0
@@ -273,6 +288,10 @@ sameState:
     mov     r8, nowShowing
     movsx   ecx, [r8].SHOT.head
     mov     headDrop, ecx
+    ; Hats are drawn for a raccoon that stands up straight, so they go down with
+    ; the head. That is in pixels of the screen, and two of them make one row.
+    sar     ecx, 1
+    mov     pet.topDrop, ecx
     mov     eax, [r8].SHOT.drawing
     lea     rdx, __ImageBase
     add     rax, rdx

@@ -17,6 +17,10 @@ EXTERN floorY:DWORD                     ; in physics.asm
 EXTERN pet:ACTOR
 EXTERN screenInfo:MONITORINFO
 EXTERN playSound:PROC                   ; in sound.asm
+EXTERN spriteHatParty:BYTE              ; in sprites.asm
+EXTERN spriteHatPropeller:BYTE
+EXTERN spriteHatRain:BYTE
+EXTERN spriteHatWizard:BYTE
 EXTERN lookAt:PROC                      ; in world.asm
 EXTERN surfaceCount:DWORD
 EXTERN surfaces:SURFACE
@@ -43,6 +47,7 @@ PLAN STRUCT
                                         ; the program. See brain.asm
     snacks          WORD ?              ; how many the bin wants
     rules           WORD ?              ; one bit each. See pet.inc
+    hat             DWORD ?             ; the prize, from the start of the program
 PLAN ENDS
 
 .const
@@ -50,19 +55,23 @@ PLAN ENDS
 title1          DB "Play night 1: one doughnut", 0
 title2          DB "Play night 2: boxes get soggy", 0
 title3          DB "Play night 3: windows have powers", 0
+title4          DB "Play night 4: holes in the desktop", 0
 
     ; YOUR TURN
     ; Make a night of your own. There is no code to write.
-    ;   1. Add a title4 above, like the others.
+    ;   1. Add a title5 above, like the others.
     ;   2. Add a line below. Perhaps five doughnuts, windows with powers, and
     ;      boxes that never get soggy:
-    ;          PLAN <IMAGEREL title4, 5, POWERS>
-    ; The game counts the lines by itself. Win night 3, and yours comes next.
+    ;          PLAN <IMAGEREL title5, 5, POWERS, IMAGEREL spriteHatParty>
+    ;   3. The last one is the hat for winning it. Draw your own: see
+    ;      sprites\hatParty.txt, and do not forget its EXTERN line above.
+    ; The game counts the lines by itself. Win night 4, and yours comes next.
 
 ALIGN 4
-nights          PLAN <IMAGEREL title1, 1, 0>
-                PLAN <IMAGEREL title2, 2, SOGGY>
-                PLAN <IMAGEREL title3, 3, SOGGY or POWERS>
+nights          PLAN <IMAGEREL title1, 1, 0, IMAGEREL spriteHatParty>
+                PLAN <IMAGEREL title2, 2, SOGGY, IMAGEREL spriteHatRain>
+                PLAN <IMAGEREL title3, 3, SOGGY or POWERS, IMAGEREL spriteHatPropeller>
+                PLAN <IMAGEREL title4, 4, SOGGY or PORTALS, IMAGEREL spriteHatWizard>
 NIGHT_COUNT     EQU ($ - nights) / SIZEOF PLAN
 
 .data?
@@ -93,11 +102,11 @@ snackDrop       DWORD ?                 ; pixels the snack has yet to come down
 ; Changes: rax, rcx, rdx, and what we know about shaking
 ; ----------------------------------------------------------------------------
 startNight PROC
-    mov     eax, night
+    imul    eax, night, SIZEOF PLAN
     lea     rdx, nights
-    movzx   ecx, [rdx + rax * SIZEOF PLAN].PLAN.rules
+    movzx   ecx, [rdx + rax].PLAN.rules
     mov     nightRules, ecx
-    movzx   ecx, [rdx + rax * SIZEOF PLAN].PLAN.snacks
+    movzx   ecx, [rdx + rax].PLAN.snacks
     mov     snacksWanted, ecx
     xor     eax, eax
     mov     frontWindow, rax
@@ -108,13 +117,19 @@ startNight ENDP
 
 
 ; ----------------------------------------------------------------------------
-; nextNight - this one is won. After the last comes the first
+; nextNight - this one is won. Put on its hat. After the last comes the first
 ;
 ; Inputs:  none
 ; Output:  night
-; Changes: rax, rcx, flags
+; Changes: rax, rcx, rdx, flags, pet
 ; ----------------------------------------------------------------------------
 nextNight PROC
+    imul    eax, night, SIZEOF PLAN
+    lea     rdx, nights
+    mov     eax, [rdx + rax].PLAN.hat
+    lea     rdx, __ImageBase
+    add     rax, rdx
+    mov     pet.top, rax
     mov     eax, night
     inc     eax
     xor     ecx, ecx
@@ -133,9 +148,9 @@ nextNight ENDP
 ; Changes: rdx, flags
 ; ----------------------------------------------------------------------------
 nightTitle PROC
-    mov     eax, night
+    imul    eax, night, SIZEOF PLAN
     lea     rdx, nights
-    mov     eax, [rdx + rax * SIZEOF PLAN].PLAN.caption
+    mov     eax, [rdx + rax].PLAN.caption
     lea     rdx, __ImageBase
     add     rax, rdx
     ret

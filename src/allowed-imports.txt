@@ -18,6 +18,7 @@ EnumWindows                 # find the windows to stand on
 ExitProcess                 # quit
 FindResourceA               # find a recording inside our own .exe
 GetCursorPos                # open the menu at the mouse, and drag our box with it
+GetForegroundWindow         # who had the keyboard before our menu, to give it back
 GetLastError                # ask why the last call went wrong
 GetMonitorInfoA             # find out where the taskbar starts
 GetSystemMetrics            # how large icons near the clock are
@@ -40,7 +41,7 @@ ReleaseCapture              # the player let go of our box
 SelectObject                # put our picture on our drawing surface
 SendMessageTimeoutA         # only to ourselves: the watchdog asks if we are stuck
 SetCapture                  # follow the mouse while the player drags our box
-SetForegroundWindow         # only for the menu, only while it is open
+SetForegroundWindow         # the keyboard goes to our menu, and back when it closes
 SetWaitableTimer            # set the timer
 Shell_NotifyIconA           # add and remove our icon near the clock
 ShowWindow                  # show and hide our own windows without taking focus

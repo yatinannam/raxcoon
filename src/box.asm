@@ -322,17 +322,75 @@ carryBox PROC FRAME
     mov     rax, box.window
     cmp     pet.standingOn, rax
     je      heavy
-    mov     ebx, 100000                 ; further than any screen is wide
+    mov     ebx, ANY_DISTANCE
 heavy:
 
+    WINCALL followMouse, ADDR box, rbx
+    mov     box.speed, 0
+    mov     box.standingOn, 0
+    mov     box.resting, 1              ; held things do not fall
+    add     rsp, 20h
+    pop     rbx
+    ret
+carryBox ENDP
+
+
+; ----------------------------------------------------------------------------
+; takeHold - the player pressed the mouse button on something. Follow the mouse
+;
+; Only one thing can be in a hand at a time, so they all share grabX and grabY.
+;
+; Inputs:  rcx = its window handle, r9 = lParam of the message
+; Output:  grabX, grabY
+; Changes: rax, rcx, rdx, r8 to r11, xmm0 to xmm5, flags
+; ----------------------------------------------------------------------------
+takeHold PROC FRAME
+    sub     rsp, 28h
+    .allocstack 28h
+    .endprolog
+    ; lParam says where on the window the click was: x in its lower 2 bytes, y in
+    ; the next 2. Asking for the mouse position now would be wrong, because a
+    ; fast hand has already moved on.
+    movsx   eax, r9w
+    mov     grabX, eax
+    sar     r9d, 16
+    mov     grabY, r9d
+
+    ; "Capture" keeps the mouse messages coming even when a fast hand leaves
+    ; the thing behind. Without it, letting go outside of it would be missed.
+    WINCALL SetCapture, rcx
+    add     rsp, 28h
+    ret
+takeHold ENDP
+
+
+; ----------------------------------------------------------------------------
+; followMouse - bring what the player holds to the mouse pointer
+;
+; Inputs:  rcx = address of its ACTOR
+;          edx = how far it can go at most, more than 0
+; Output:  its x and y
+; Changes: rax, rcx, rdx, r8 to r11, xmm0 to xmm5, flags, mouseX, mouseY
+; ----------------------------------------------------------------------------
+followMouse PROC FRAME
+    push    rbx
+    .pushreg rbx
+    push    rsi
+    .pushreg rsi
+    sub     rsp, 28h
+    .allocstack 28h
+    .endprolog
+    mov     rsi, rcx                    ; rsi = the thing
+    mov     ebx, edx                    ; ebx = how far
+
     WINCALL GetCursorPos, ADDR mouseX
-    mov     ecx, box.x
+    mov     ecx, [rsi].ACTOR.x
     mov     edx, mouseX
     sub     edx, grabX
     mov     r8d, ebx
     call    moveToward
-    mov     box.x, eax
-    WINCALL keepOnScreen, ADDR box
+    mov     [rsi].ACTOR.x, eax
+    WINCALL keepOnScreen, rsi
 
     mov     edx, mouseY
     sub     edx, grabY
@@ -344,20 +402,17 @@ heavy:
     sar     eax, PIXEL_SHIFT
     cmp     edx, eax
     cmovg   edx, eax                    ; and not through the floor
-    mov     ecx, box.y
+    mov     ecx, [rsi].ACTOR.y
     sar     ecx, PIXEL_SHIFT
     mov     r8d, ebx
     call    moveToward
     shl     eax, PIXEL_SHIFT
-    mov     box.y, eax
-
-    mov     box.speed, 0
-    mov     box.standingOn, 0
-    mov     box.resting, 1              ; held things do not fall
-    add     rsp, 20h
+    mov     [rsi].ACTOR.y, eax
+    add     rsp, 28h
+    pop     rsi
     pop     rbx
     ret
-carryBox ENDP
+followMouse ENDP
 
 
 ; ----------------------------------------------------------------------------
@@ -452,19 +507,9 @@ boxProc PROC FRAME
 grabbed:
     cmp     box.here, 0
     je      answered                    ; that is only dust
-    ; lParam says where on the box the click was: x in its lower 2 bytes, y in
-    ; the next 2. Asking for the mouse position now would be wrong, because a
-    ; fast hand has already moved on.
-    movsx   eax, r9w
-    mov     grabX, eax
-    sar     r9d, 16
-    mov     grabY, r9d
     mov     boxHeld, 1
     mov     boredLeft, 0                ; when someone offers it, any box is new
-
-    ; "Capture" keeps the mouse messages coming even when a fast hand leaves
-    ; the box behind. Without it, letting go outside the box would be missed.
-    WINCALL SetCapture, rcx
+    call    takeHold
     jmp     answered
 
 letGo:

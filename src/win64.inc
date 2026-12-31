@@ -5,9 +5,12 @@
 ; ---- Messages Windows sends us ---------------------------------------------
 WM_NULL             EQU 0               ; means nothing, does nothing
 WM_DESTROY          EQU 2               ; our window is gone
+WM_MOUSEACTIVATE    EQU 21h             ; somebody clicks. Come to the front?
+MA_NOACTIVATE       EQU 3               ; the answer: no, but tell me about the click
 WM_QUIT             EQU 12h             ; time for the program to end
 WM_SETTINGCHANGE    EQU 1Ah             ; a system setting changed
 WM_DISPLAYCHANGE    EQU 7Eh             ; the screen changed size
+WM_MOUSEMOVE        EQU 200h            ; the mouse is moving across our window
 WM_LBUTTONDOWN      EQU 201h            ; left mouse button pressed
 WM_LBUTTONUP        EQU 202h            ; left mouse button released
 WM_RBUTTONUP        EQU 205h            ; right mouse button released
@@ -198,6 +201,7 @@ EXTERN EnumWindows:PROC
 EXTERN ExitProcess:PROC
 EXTERN FindResourceA:PROC
 EXTERN GetCursorPos:PROC
+EXTERN GetForegroundWindow:PROC
 EXTERN GetLastError:PROC
 EXTERN GetMonitorInfoA:PROC
 EXTERN GetSystemMetrics:PROC

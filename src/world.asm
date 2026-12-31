@@ -13,6 +13,8 @@ EXTERN bin:ACTOR                        ; in game.asm
 EXTERN snack:ACTOR
 EXTERN pet:ACTOR                        ; in physics.asm
 EXTERN screenInfo:MONITORINFO
+EXTERN portalPair:ACTOR                 ; in portals.asm
+EXTERN stash:ACTOR                      ; in stash.asm
 
 MAX_SURFACES    EQU 64                  ; front windows come first, so any left
                                         ; out are far at the back
@@ -112,6 +114,12 @@ lookAt PROC FRAME
     cmp     rcx, snack.window
     je      nothing
     cmp     rcx, bin.window
+    je      nothing
+    cmp     rcx, stash.window
+    je      nothing
+    cmp     rcx, portalPair.window
+    je      nothing
+    cmp     rcx, portalPair[SIZEOF ACTOR].window
     je      nothing
     cmp     rcx, box.window
     je      ourBox

@@ -33,6 +33,7 @@ EXTERN homeward:DWORD
 EXTERN randomState:DWORD
 EXTERN sitLeft:DWORD
 EXTERN snack:ACTOR
+EXTERN propProc:PROC
 EXTERN startRound:PROC
 EXTERN updateGame:PROC
 EXTERN walkPet:PROC
@@ -48,9 +49,23 @@ EXTERN pet:ACTOR
 EXTERN physicsStep:PROC
 EXTERN screenInfo:MONITORINFO
 EXTERN updateActor:PROC
-EXTERN drawSprite:PROC                  ; in sprites.asm
+EXTERN portalHeld:QWORD                ; in portals.asm
+EXTERN portalProc:PROC
+EXTERN portalPair:ACTOR
+EXTERN updatePortals:PROC
+EXTERN clearPicture:PROC                ; in sprites.asm
+EXTERN drawSprite:PROC
 EXTERN palette:DWORD
 EXTERN spriteBlink:BYTE
+EXTERN spriteDream:BYTE
+EXTERN spriteHatParty:BYTE
+EXTERN spritePile1:BYTE
+EXTERN spritePile2:BYTE
+EXTERN spritePile3:BYTE
+EXTERN spriteSnack:BYTE
+EXTERN spriteStars1:BYTE
+EXTERN spriteStars2:BYTE
+EXTERN spriteStars3:BYTE
 EXTERN awakeLeft:DWORD                  ; in sound.asm
 EXTERN flopWave:BYTE
 EXTERN keepAwake:PROC
@@ -61,6 +76,13 @@ EXTERN playSound:PROC
 EXTERN soundOff:DWORD
 EXTERN stepWave:BYTE
 EXTERN switchSound:PROC
+EXTERN showStash:PROC                   ; in stash.asm
+EXTERN stash:ACTOR
+EXTERN stashed:DWORD
+EXTERN dreamLeft:DWORD                  ; in touch.asm
+EXTERN greeted:DWORD
+EXTERN touchPet:PROC
+EXTERN updateTouch:PROC
 EXTERN createCanvas:PROC                ; in window.asm
 EXTERN noteWindow:PROC                  ; in world.asm
 EXTERN surfaceCount:DWORD
@@ -77,9 +99,7 @@ OUR_PET         EQU 7FFF0001h
 OUR_BOX         EQU 7FFF0002h
 NOTEPAD         EQU 7FFF0003h
 BROWSER         EQU 7FFF0004h
-
-LETTER_N        EQU 13                  ; in the font in sprites.asm
-SLASH           EQU 14
+OUR_SNACK       EQU 7FFF0005h
 
 ; Put the pet somewhere, moving at some speed, above some floor. x is 100, so
 ; its feet are at 132, and they are 64 pixels below y.
@@ -143,8 +163,9 @@ testSprite      DB 10h, 63 DUP (0Fh), 0Dh, 20h
 
 .data?
 
+beforePicture   DWORD ?                 ; this must not be touched
 picture         DWORD PET_SIZE * PET_SIZE DUP (?)
-afterPicture    DWORD ?                 ; must not be touched
+afterPicture    DWORD ?                 ; and neither must this
 
 ; What the loudspeakers at the end of this file noticed. They note only sounds
 ; here, and not the silence.
@@ -212,7 +233,7 @@ start PROC FRAME
     ; 12 to 17: a sprite is drawn at twice its size, with the left and right
     ; pixels of a byte the right way round, and nothing past the end.
     mov     afterPicture, 12345678h
-    WINCALL drawSprite, ADDR picture, ADDR testSprite, 0
+    WINCALL drawSprite, ADDR picture, ADDR testSprite, 0, 0
     mov     eax, palette + 4
     EXPECT  12, picture, eax
     mov     eax, palette + 4
@@ -359,7 +380,8 @@ start PROC FRAME
     ; ---- Mirroring ----
 
     ; 44 to 46: the first pixel of a row ends up last, and the last one first.
-    WINCALL drawSprite, ADDR picture, ADDR testSprite, 1
+    WINCALL clearPicture, ADDR picture
+    WINCALL drawSprite, ADDR picture, ADDR testSprite, 1, 0
     mov     eax, palette + 4
     EXPECT  44, picture + (PET_SIZE - 1) * 4, eax
     EXPECT  45, picture, 0
@@ -801,7 +823,7 @@ stillHeld:
     call    liveOn
     EXPECT  119, pet.x, 0
 
-    ; ---- Seven nights, so far three ----
+    ; ---- Seven nights, so far four ----
 
     ; 120 and 121: winning leads to the next night. Losing does not.
     EXPECT  120, night, 1
@@ -832,13 +854,13 @@ stillHeld:
     call    deliver
     EXPECT  128, gameState, ROUND_OVER
 
-    ; 129 and 130: the third wants three, and after it comes the first again.
+    ; 129 and 130: the third wants three, and after it comes the fourth.
     call    startRound
     call    deliver
     call    deliver
     EXPECT  129, gameState, PLAYING
     call    deliver
-    EXPECT  130, night, 0
+    EXPECT  130, night, 3
 
     ; ---- Soggy boxes ----
 
@@ -1001,6 +1023,311 @@ stillHeld:
     WINCALL shake, 0, 50, 40
     EXPECT  159, pet.resting, 1
 
+    ; ---- Touching the raccoon ----
+
+    ; 160 to 163: click it between rounds, and it thinks of a doughnut, for ten
+    ; seconds. The thought hangs over its head.
+    mov     snack.window, OUR_SNACK
+    mov     greeted, 1
+    mov     gameState, NO_ROUND
+    mov     surfaceCount, 0
+    PLACE   500, 0, 500
+    mov     pet.resting, 1
+    mov     headDrop, 6
+    WINCALL touchPet, 0, WM_LBUTTONUP, 0, 0
+    EXPECT  160, dreamLeft, 600
+    lea     rax, spriteDream
+    EXPECT  161, snack.sprite, rax
+    EXPECT  162, snack.x, 100
+    EXPECT  163, snack.y, (500 - 56 + 6) * PIXEL
+
+    ; 164 and 165: it follows the raccoon, but never leaves the screen.
+    mov     pet.x, 300
+    mov     pet.y, 10 * PIXEL
+    mov     ecx, 599
+    call    updateTouch
+    EXPECT  164, snack.x, 300
+    EXPECT  165, snack.y, 0
+
+    ; 166 and 219: and then the thought is gone. The snack is a real one again.
+    mov     ecx, 1
+    call    updateTouch
+    EXPECT  166, dreamLeft, 0
+    lea     rax, spriteSnack
+    EXPECT  219, snack.sprite, rax
+
+    ; 167 to 169: click the thought, and there is a round. The doughnut in it is
+    ; a real one.
+    WINCALL touchPet, 0, WM_LBUTTONUP, 0, 0
+    WINCALL propProc, OUR_SNACK, WM_LBUTTONUP, 0, 0
+    EXPECT  167, gameState, PLAYING
+    EXPECT  168, dreamLeft, 0
+    lea     rax, spriteSnack
+    EXPECT  169, snack.sprite, rax
+
+    ; 170 and 171: during a round, a click on either changes nothing.
+    mov     hasSnack, 1
+    WINCALL touchPet, 0, WM_LBUTTONUP, 0, 0
+    EXPECT  170, dreamLeft, 0
+    WINCALL propProc, OUR_SNACK, WM_LBUTTONUP, 0, 0
+    EXPECT  171, hasSnack, 1
+
+    ; 172: when the bin has left, it thinks of the next one by itself.
+    mov     night, 0
+    call    startRound
+    call    deliver
+    mov     ecx, 240
+    call    updateGame
+    EXPECT  172, dreamLeft, 600
+
+    ; 173 to 176: stroke it, and it is pleased, for a second and a half longer.
+    mov     homeward, 0
+    call    layFlat
+    mov     ecx, IS_IDLE
+    call    startFilm
+    WINCALL strokes, 30, 3
+    THINK_FOR 1
+    EXPECT  173, petState, IS_IDLE
+    WINCALL strokes, 30, 3
+    THINK_FOR 1
+    EXPECT  174, petState, IS_PLEASED
+    mov     ecx, 89
+    call    updateTouch
+    THINK_FOR 1
+    EXPECT  175, petState, IS_PLEASED
+    mov     ecx, 1
+    call    updateTouch
+    THINK_FOR 1
+    EXPECT  176, petState, IS_IDLE
+
+    ; 177 and 178: a mouse that passes by now and then does not count, and neither
+    ; does one that leaves on one side and comes back on the other.
+    WINCALL strokes, 30, 2
+    mov     ecx, 90
+    call    updateTouch
+    WINCALL strokes, 30, 3
+    THINK_FOR 1
+    EXPECT  177, petState, IS_IDLE
+    mov     ecx, 90
+    call    updateTouch
+    WINCALL strokes, 60, 20
+    THINK_FOR 1
+    EXPECT  178, petState, IS_IDLE
+
+    ; 179: during a round it has no time for this.
+    call    startRound
+    call    layFlat
+    WINCALL strokes, 30, 20
+    THINK_FOR 1
+    EXPECT  179, petState, IS_WALKING
+    mov     ecx, 90
+    call    updateTouch
+
+    ; ---- Stars ----
+
+    ; 180 to 183: the sign says YAY, and then how well that went.
+    mov     night, 0
+    call    startRound
+    call    deliver
+    EXPECTSIGN 180, 3, LETTER_Y, LETTER_A, LETTER_Y
+    mov     ecx, 90
+    call    updateGame
+    lea     rax, spriteStars3
+    EXPECT  181, bin.top, rax
+    WINCALL winAfter, 41 * 60
+    lea     rax, spriteStars2
+    EXPECT  182, bin.top, rax
+    WINCALL winAfter, 51 * 60
+    lea     rax, spriteStars1
+    EXPECT  183, bin.top, rax
+
+    ; 184: there are none for losing, not even if somebody pressed Play before the
+    ; sign could show those of the round before.
+    mov     night, 0
+    call    startRound
+    call    deliver
+    call    startRound
+    mov     ecx, 3600
+    call    updateGame
+    mov     ecx, 90
+    call    updateGame
+    mov     rax, bin.top
+    or      eax, dword ptr bin.top + 4
+    EXPECT  184, eax, 0
+
+    ; ---- Hats ----
+
+    ; 185 and 186: each night has a hat, for those who win it.
+    mov     pet.top, 0
+    mov     night, 0
+    call    startRound
+    mov     ecx, 3600
+    call    updateGame
+    EXPECT  185, pet.top, 0
+    call    startRound
+    call    deliver
+    lea     rax, spriteHatParty
+    EXPECT  186, pet.top, rax
+
+    ; 187 to 189: a hat goes on top of what is there, and as low as we like.
+    WINCALL clearPicture, ADDR picture
+    mov     picture + 3 * PET_SIZE * 4, 7
+    mov     afterPicture, 12345678h
+    WINCALL drawSprite, ADDR picture, ADDR testSprite, 0, 1
+    mov     eax, palette + 4
+    EXPECT  187, picture + 2 * PET_SIZE * 4, eax
+    EXPECT  188, picture + 3 * PET_SIZE * 4 + 8, 0
+    mov     picture + 4 * PET_SIZE * 4, 7
+    WINCALL drawSprite, ADDR picture, ADDR testSprite, 0, 1
+    EXPECT  189, picture + 4 * PET_SIZE * 4, 7
+
+    ; 190 and 191: and what does not fit into the picture is not drawn. Mirrored,
+    ; the two pixels would end up exactly in front of it and behind it.
+    WINCALL drawSprite, ADDR picture, ADDR testSprite, 1, 1
+    EXPECT  190, afterPicture, 12345678h
+    mov     beforePicture, 12345678h
+    WINCALL drawSprite, ADDR picture, ADDR testSprite, 1, -1
+    EXPECT  191, beforePicture, 12345678h
+
+    ; ---- Portals ----
+
+    ; 192 and 193: there are none in the first night, and two in the fourth.
+    mov     night, 0
+    call    startRound
+    EXPECT  192, portalPair.here, 0
+    mov     night, 3
+    call    startRound
+    EXPECT  193, portalPair[SIZEOF ACTOR].here, 1
+
+    ; 194 to 196: go into one, and come out of the other, as fast as before.
+    call    layFlat
+    mov     surfaceCount, 0
+    mov     portalPair.x, 120
+    mov     portalPair.y, 490 * PIXEL
+    mov     portalPair[SIZEOF ACTOR].x, 700
+    mov     portalPair[SIZEOF ACTOR].y, 200 * PIXEL
+    mov     pet.speed, 5 * PIXEL
+    mov     ecx, 1
+    call    updatePortals
+    EXPECT  194, pet.x, 700
+    EXPECT  195, pet.y, 200 * PIXEL
+    EXPECT  196, pet.speed, 5 * PIXEL
+
+    ; 197 and 198: it has nothing under its feet now, and does not go straight
+    ; back.
+    EXPECT  197, pet.resting, 0
+    mov     ecx, 1
+    call    updatePortals
+    EXPECT  198, pet.x, 700
+
+    ; 199: but it can go back once it has been away.
+    mov     pet.y, 300 * PIXEL
+    mov     ecx, 1
+    call    updatePortals
+    mov     pet.y, 220 * PIXEL
+    mov     ecx, 1
+    call    updatePortals
+    EXPECT  199, pet.x, 120
+
+    ; 200 and 201: hold one, and let go of it.
+    WINCALL portalProc, portalPair.window, WM_LBUTTONDOWN, 0, 0
+    lea     rax, portalPair
+    EXPECT  200, portalHeld, rax
+    WINCALL portalProc, portalPair.window, WM_CAPTURECHANGED, 0, 0
+    EXPECT  201, portalHeld, 0
+
+    ; 202 to 204: when the round is over, so are the holes, even in your hand.
+    ; After the last night comes the first.
+    WINCALL portalProc, portalPair.window, WM_LBUTTONDOWN, 0, 0
+    call    deliver
+    call    deliver
+    call    deliver
+    EXPECT  202, portalPair.here, 1
+    call    deliver
+    mov     eax, portalPair.here
+    or      eax, portalPair[SIZEOF ACTOR].here
+    or      eax, dword ptr portalHeld
+    EXPECT  203, eax, 0
+    EXPECT  204, night, 0
+
+    ; ---- The stash ----
+
+    ; 205 to 208: a raccoon with nothing to show has no stash. One that has won
+    ; something piles it up next to its bed, away from the side of the screen.
+    mov     stashed, 0
+    mov     pet.x, 0
+    call    showStash
+    EXPECT  205, stash.here, 0
+    mov     stashed, 2
+    call    showStash
+    EXPECT  206, stash.here, 1
+    EXPECT  207, stash.x, 64
+    mov     eax, screenInfo.workRight
+    sub     eax, 64
+    mov     pet.x, eax
+    call    showStash
+    mov     eax, screenInfo.workRight
+    sub     eax, 128
+    EXPECT  208, stash.x, eax
+
+    ; 209 to 211: it grows.
+    lea     rax, spritePile1
+    EXPECT  209, stash.sprite, rax
+    mov     stashed, 3
+    call    showStash
+    lea     rax, spritePile2
+    EXPECT  210, stash.sprite, rax
+    mov     stashed, 6
+    call    showStash
+    lea     rax, spritePile3
+    EXPECT  211, stash.sprite, rax
+
+    ; 212 and 213: every doughnut in the bin counts, even if the night is lost.
+    ; And nothing lies about during a round.
+    mov     stashed, 0
+    mov     night, 1
+    call    startRound
+    EXPECT  212, stash.here, 0
+    call    deliver
+    mov     ecx, 3600
+    call    updateGame
+    EXPECT  213, stashed, 1
+
+    ; 214: it brings them home, and there they are.
+    call    layFlat
+    mov     pet.x, 0
+    mov     petState, IS_WALKING
+    mov     ecx, 1
+    call    walkPet
+    EXPECT  214, stash.here, 1
+
+    ; 215 and 216: a mouse that only lies there is not stroking. Neither is one
+    ; that only goes up and down once.
+    call    layFlat
+    mov     ecx, IS_IDLE
+    call    startFilm
+    WINCALL strokes, 30, 6
+    WINCALL strokes, 0, 1               ; back to 0, and there it stays
+    mov     ecx, 89
+    call    updateTouch
+    WINCALL strokes, 0, 5
+    mov     ecx, 1
+    call    updateTouch
+    THINK_FOR 1
+    EXPECT  215, petState, IS_IDLE
+    WINCALL touchPet, 0, WM_MOUSEMOVE, 0, 40 SHL 16
+    WINCALL touchPet, 0, WM_MOUSEMOVE, 0, 0
+    THINK_FOR 1
+    EXPECT  216, petState, IS_IDLE
+
+    ; 217: up and down is as good as to and fro.
+    WINCALL touchPet, 0, WM_MOUSEMOVE, 0, 40 SHL 16
+    THINK_FOR 1
+    EXPECT  217, petState, IS_PLEASED
+
+    ; 218: a pleased raccoon sits, and its hat goes down with its head.
+    EXPECT  218, pet.topDrop, 3
+
     WINCALL ExitProcess, 0
 badSecond:
     WINCALL ExitProcess, 127
@@ -1094,6 +1421,65 @@ deliver PROC FRAME
     add     rsp, 28h
     ret
 deliver ENDP
+
+; ----------------------------------------------------------------------------
+; winAfter - win the first night after so many steps, and wait for the stars
+;
+; Inputs:  ecx = steps
+; Output:  whatever the sign says
+; Changes: rax, rcx, rdx, r8 to r11, flags, pet, and the game
+; ----------------------------------------------------------------------------
+winAfter PROC FRAME
+    push    rbx
+    .pushreg rbx
+    sub     rsp, 20h
+    .allocstack 20h
+    .endprolog
+    mov     ebx, ecx
+    mov     night, 0
+    call    startRound
+    PLACE   500, 0, 500
+    mov     ecx, ebx
+    call    updateGame
+    call    deliver
+    mov     ecx, 90
+    call    updateGame
+    add     rsp, 20h
+    pop     rbx
+    ret
+winAfter ENDP
+
+; ----------------------------------------------------------------------------
+; strokes - move the mouse across the raccoon, to and fro
+;
+; Inputs:  ecx = how many pixels each time, edx = how many times
+; Output:  whatever it makes of that
+; Changes: rax, rcx, rdx, r8 to r11, flags
+; ----------------------------------------------------------------------------
+strokes PROC FRAME
+    push    rbx
+    .pushreg rbx
+    push    rsi
+    .pushreg rsi
+    push    rdi
+    .pushreg rdi
+    sub     rsp, 20h
+    .allocstack 20h
+    .endprolog
+    mov     esi, ecx                    ; esi = how far
+    mov     ebx, edx                    ; ebx = strokes left
+    xor     edi, edi                    ; edi = where the mouse is
+nextStroke:
+    WINCALL touchPet, 0, WM_MOUSEMOVE, 0, rdi
+    xor     edi, esi                    ; from 0 to there, and back to 0
+    dec     ebx
+    jns     nextStroke
+    add     rsp, 20h
+    pop     rdi
+    pop     rsi
+    pop     rbx
+    ret
+strokes ENDP
 
 ; ----------------------------------------------------------------------------
 ; fallOnce - let the pet fall until it hits something, whatever happens then

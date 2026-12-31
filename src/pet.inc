@@ -7,6 +7,7 @@ PET_SIZE        EQU SPRITE_SIZE * 2     ; and on the screen
 BOX_TOP         EQU 12 * 2              ; the box starts this far down its picture
 PIXEL_SHIFT     EQU 16                  ; fixed point, see physics.asm
 MAX_RIDE        EQU 100                 ; pull a window away faster, and it falls off
+ANY_DISTANCE    EQU 100000              ; pixels. Further than any screen is wide
 
 ; What gameState can be.
 NO_ROUND        EQU 0
@@ -16,6 +17,7 @@ ROUND_OVER      EQU 2                   ; the sign shows how it went
 ; What can be different at night, one bit each. See nights.asm.
 SOGGY           EQU 1                   ; boxes fall apart under a raccoon
 POWERS          EQU 2                   ; windows do things
+PORTALS         EQU 4                   ; there are two holes in the desktop
 
 ; What a window can do then.
 TRAMPOLINE      EQU 1                   ; small ones throw the raccoon back up
@@ -30,6 +32,16 @@ IS_FALLING      EQU 2
 IS_LANDING      EQU 3
 IS_SITTING      EQU 4
 IS_SLEEPING     EQU 5
+IS_PLEASED      EQU 6                   ; somebody is stroking it
+
+; The font in sprites.asm. 0 to 9 are the digits.
+LETTER_A        EQU 10
+LETTER_W        EQU 11
+LETTER_Y        EQU 12
+LETTER_N        EQU 13
+SLASH           EQU 14
+
+STROKE_ENOUGH   EQU 100                 ; pixels of stroking until it is pleased
 
 ; What it can sound like. The tunes come last. See sound.asm. The recordings have
 ; the same numbers in raxcoon.rc.
@@ -61,6 +73,7 @@ ACTOR STRUCT
     sprite          QWORD ?             ; what it should look like
     shownSprite     QWORD ?             ; what it looks like now. 0 means repaint
     text            QWORD ?             ; letters to paint on top, or 0
+    top             QWORD ?             ; a sprite to paint on top, or 0
     x               DWORD ?             ; left edge, in whole pixels
     y               DWORD ?             ; top edge, in fixed point
     speed           DWORD ?             ; fixed point, per step. Down is positive
@@ -73,6 +86,8 @@ ACTOR STRUCT
     here            DWORD ?             ; 1 while it is on the desktop
     facingLeft      DWORD ?             ; 1 to draw it mirrored
     shownFacing     DWORD ?             ; how it is drawn now
+    topDrop         DWORD ?             ; how many rows lower the one on top goes
+    spare           DWORD ?             ; so that a second one starts at 8, 16, 24...
 ACTOR ENDS
 
 ; A window as the raccoon sees it: where it is, and whether to stand on it.

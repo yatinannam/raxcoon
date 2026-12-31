@@ -38,6 +38,25 @@ font            DW 111101101101111b     ; 0
 .code
 
 ; ----------------------------------------------------------------------------
+; clearPicture - make a picture completely see-through
+;
+; Inputs:  rcx = address of its first pixel, PET_SIZE by PET_SIZE
+; Output:  none
+; Changes: rax, rcx, xmm0, flags
+; ----------------------------------------------------------------------------
+clearPicture PROC
+    xorps   xmm0, xmm0
+    lea     rax, [rcx + PET_SIZE * PET_SIZE * 4]
+nextFour:
+    movups  xmmword ptr [rcx], xmm0     ; four pixels at once
+    add     rcx, 16
+    cmp     rcx, rax
+    jb      nextFour
+    ret
+clearPicture ENDP
+
+
+; ----------------------------------------------------------------------------
 ; drawSprite - unpack a sprite into a picture, at twice its size
 ;
 ; Neighbouring pixels are often the same. So a sprite does not list its pixels.
@@ -46,17 +65,21 @@ font            DW 111101101101111b     ; 0
 ; its upper half, and in its lower half how many more pixels to paint after the
 ; first. That is called run-length encoding.
 ;
-; It stops after a full picture, whatever the sprite says.
+; See-through pixels leave what was there before. So a hat can go on top of a
+; raccoon. It stops after a full sprite, and never paints outside the picture.
 ;
 ; Inputs:  rcx = address of the picture's first pixel, PET_SIZE by PET_SIZE
 ;          rdx = address of the sprite
 ;          r8d = 1 to mirror it, otherwise 0
+;          r9d = how many of its own rows to paint it lower. Can be negative
 ; Output:  none
 ; Changes: rax, rcx, rdx, r8 to r11, flags
 ; ----------------------------------------------------------------------------
 drawSprite PROC FRAME
     push    rbx
     .pushreg rbx
+    push    rsi
+    .pushreg rsi
     .endprolog
 
     ; To mirror a row, put column n in place 31 - n. For numbers from 0 to 31
@@ -64,7 +87,11 @@ drawSprite PROC FRAME
     ; with 0 changes nothing, so the loop can always do it.
     imul    ebx, r8d, SPRITE_SIZE - 1   ; ebx = 31 or 0
     lea     r8, palette
-    mov     r9d, SPRITE_SIZE            ; r9d = rows left
+    mov     esi, r9d                    ; esi = row in the picture
+    movsxd  rax, r9d                    ; make 8 bytes of it, and keep the sign
+    imul    rax, rax, PET_SIZE * 8
+    add     rcx, rax                    ; rcx = where that row is, or would be
+    add     r9d, SPRITE_SIZE            ; r9d = the row to stop at
     xor     r11d, r11d                  ; r11d = how often to repeat the colour
 
 nextRow:
@@ -95,6 +122,11 @@ nextPixel:
     ; This is called premultiplied alpha. Forgetting it is the classic bug.
 
 sameColour:
+    test    eax, eax
+    jz      nothing                     ; see-through
+    cmp     esi, SPRITE_SIZE            ; for jae, a negative number is a huge one,
+    jae     nothing                     ; so this is above the picture or below it
+
     ; Every pixel becomes a block of two by two.
     xor     r10d, ebx                   ; r10d = column on the screen
     mov     [rcx + r10 * 8], eax
@@ -103,13 +135,16 @@ sameColour:
     mov     [rcx + r10 * 8 + PET_SIZE * 4 + 4], eax
     xor     r10d, ebx                   ; the same xor again undoes it
 
+nothing:
     inc     r10d
     cmp     r10d, SPRITE_SIZE
     jl      nextPixel
 
     add     rcx, PET_SIZE * 8           ; two rows down
-    dec     r9d
-    jnz     nextRow
+    inc     esi
+    cmp     esi, r9d
+    jl      nextRow
+    pop     rsi
     pop     rbx
     ret
 drawSprite ENDP
