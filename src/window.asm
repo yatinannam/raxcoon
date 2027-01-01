@@ -312,6 +312,8 @@ petProc PROC FRAME
     lea     eax, [rdx - WM_MOUSEMOVE]
     cmp     eax, WM_RBUTTONUP - WM_MOUSEMOVE
     jbe     touched
+    cmp     edx, WM_CAPTURECHANGED      ; and this one is about a hand that lets go
+    je      touched
 
     ; Not a message we care about, so let Windows do the usual thing. The
     ; arguments are still in the registers they arrived in, so there is nothing

@@ -29,7 +29,10 @@ EXTERN feelWindows:PROC
 EXTERN updatePortals:PROC               ; in portals.asm
 EXTERN keepAwake:PROC                   ; in sound.asm
 EXTERN stash:ACTOR                      ; in stash.asm
-EXTERN updateTouch:PROC                 ; in touch.asm
+EXTERN strollLeft:DWORD                 ; in stroll.asm
+EXTERN carryPet:PROC                    ; in touch.asm
+EXTERN petHeld:DWORD
+EXTERN updateTouch:PROC
 EXTERN showActor:PROC                   ; in window.asm
 EXTERN findEntry:PROC                   ; in world.asm
 EXTERN findSurface:PROC
@@ -504,13 +507,55 @@ updateActor ENDP
 
 
 ; ----------------------------------------------------------------------------
+; movePet - let the raccoon walk, hop, ride and fall, or hang from a hand
+;
+; It goes to the side and down in turns, one step at a time. After a hiccup there
+; are several steps to take. All to the side first, and then all down, would be a
+; different hop from the one it imagined.
+;
+; Inputs:  ecx = steps to take
+;          edx = 1 if the list of windows was made just now, otherwise 0
+; Output:  pet
+; Changes: rax, rcx, rdx, r8 to r11, xmm0 to xmm5, flags, and what it is up to
+; ----------------------------------------------------------------------------
+movePet PROC FRAME
+    push    rbx
+    .pushreg rbx
+    push    rsi
+    .pushreg rsi
+    sub     rsp, 28h
+    .allocstack 28h
+    .endprolog
+    mov     ebx, ecx                    ; ebx = steps left
+    mov     esi, edx                    ; esi = is the list fresh?
+    cmp     petHeld, CARRIED
+    je      inHand
+oneStep:
+    mov     ecx, 1
+    call    walkPet
+    WINCALL updateActor, ADDR pet, 1, rsi
+    dec     ebx
+    jnz     oneStep
+    jmp     done
+inHand:
+    call    carryPet
+done:
+    add     rsp, 28h
+    pop     rsi
+    pop     rbx
+    ret
+movePet ENDP
+
+
+; ----------------------------------------------------------------------------
 ; updateWorld - bring everything up to date, and set the timer for next time
 ;
 ; The less there is to do, the less we do. While something falls, look for
 ; windows on every step. While something stands on a window, check that one
 ; window on every step and look for others 10 times per second. While all is
 ; still on the floor, wake up once a second, or when it is time to blink. During
-; a round, on the way to bed, or while there is dust in the air, never sleep in.
+; a round, on a walk, on the way to bed, or while there is dust in the air, never
+; sleep in.
 ;
 ; Inputs:  none
 ; Output:  none
@@ -579,8 +624,8 @@ showBox:
     WINCALL showActor, ADDR box
 boxDone:
     mov     ecx, ebx
-    call    walkPet
-    WINCALL updateActor, ADDR pet, rbx, rsi
+    mov     edx, esi
+    call    movePet
     call    hopOnBox
     mov     ecx, ebx
     call    updatePortals
@@ -600,6 +645,7 @@ sleepAgain:
     or      eax, boxHeld
     or      eax, boxPuff
     or      eax, homeward
+    or      eax, strollLeft
     jnz     setTimer
     mov     eax, pet.resting
     and     eax, box.resting

@@ -16,6 +16,7 @@ EXTERN bringBox:PROC
 EXTERN foldBox:PROC
 EXTERN moveToward:PROC
 EXTERN headDrop:DWORD                   ; in brain.asm
+EXTERN isWalking:PROC
 EXTERN petState:DWORD
 EXTERN quietTime:DWORD
 EXTERN now:QWORD                        ; in clock.asm
@@ -41,9 +42,11 @@ EXTERN playSound:PROC                   ; in sound.asm
 EXTERN hideStash:PROC                   ; in stash.asm
 EXTERN showStash:PROC
 EXTERN stashed:DWORD
+EXTERN strollPet:PROC                   ; in stroll.asm
 EXTERN dreamLeft:DWORD                  ; in touch.asm
 EXTERN endDream:PROC
 EXTERN startDream:PROC
+EXTERN takeAway:PROC
 EXTERN createActor:PROC                 ; in window.asm
 EXTERN showActor:PROC
 
@@ -56,7 +59,6 @@ TWO_STARS       EQU 10 * 60
 SIT_STEPS       EQU 2 * 60              ; how long a raccoon sits on a box
 BORED_STEPS     EQU 3 * 60              ; before it wants a box again by itself
 MESSAGE_STEPS   EQU 90                  ; how long the sign says anything else
-WALK_SPEED      EQU 2                   ; pixels per step
 BELT_SPEED      EQU 4                   ; on top of that, on a wide window
 NAP_SOON        EQU 60                  ; steps it looks around before it naps
 REACH           EQU 40                  ; pixels. Closer than this is touching
@@ -142,17 +144,11 @@ startRound PROC FRAME
     mov     bin.top, rax                ; no stars yet,
     mov     starsWon, rax               ; and none left over from the last round
     mov     homeward, eax               ; whatever it had planned, it can wait
+    call    takeAway                    ; no hands on the players, please
     call    startNight
     call    endDream                    ; this is real now
     call    hideStash
-
-    ; The time when someone first presses Play is as good as rolling dice.
-    cmp     randomState, 0
-    jne     seeded
-    mov     eax, dword ptr now
-    or      eax, 1                      ; it must never be 0. See nextRandom
-    mov     randomState, eax
-seeded:
+    call    seedRandom
 
     ; The bin stands on either side of the screen.
     mov     ecx, 2
@@ -233,6 +229,27 @@ placeSnack ENDP
 
 
 ; ----------------------------------------------------------------------------
+; seedRandom - roll the dice for the first time
+;
+; The time when someone first presses Play, or picks up the raccoon, is as good
+; as any dice.
+;
+; Inputs:  now
+; Output:  randomState
+; Changes: rax, flags
+; ----------------------------------------------------------------------------
+seedRandom PROC
+    cmp     randomState, 0
+    jne     seeded
+    mov     eax, dword ptr now
+    or      eax, 1                      ; it must never be 0. See below
+    mov     randomState, eax
+seeded:
+    ret
+seedRandom ENDP
+
+
+; ----------------------------------------------------------------------------
 ; nextRandom - a number nobody expects
 ;
 ; This is called xorshift. It stirs a number with itself, and gives the same
@@ -270,7 +287,7 @@ nextRandom ENDP
 ;
 ; Inputs:  ecx = steps to take, petState
 ; Output:  pet
-; Changes: rax, rcx, rdx, r8, flags, sitLeft, boredLeft, flight, homeward
+; Changes: rax, rcx, rdx, r8 to r11, flags, and what it is up to
 ; ----------------------------------------------------------------------------
 walkPet PROC FRAME
     push    rbx
@@ -283,7 +300,7 @@ walkPet PROC FRAME
     cmp     homeward, 0
     jne     goHome
     cmp     gameState, PLAYING
-    jne     done                        ; between rounds, it has all the time
+    jne     atLeisure
 
     ; It is a box. It has to sit on it for a while. This is what makes the box
     ; an elevator: it stays for as long as the player holds the box, and two
@@ -310,11 +327,12 @@ maybeWalk:
     mov     ecx, flight
     cmp     pet.resting, 0
     je      move                        ; in the air it only keeps going
+    call    isWalking
+    imul    r9d, eax, WALK_SPEED        ; 0 while landing, or getting over it
     call    powerUnderfoot
-    xor     ecx, ecx                    ; ecx = pixels per step
-    cmp     petState, IS_WALKING
-    jne     standing                    ; landing, or getting over it
-    mov     ecx, WALK_SPEED
+    mov     ecx, r9d                    ; ecx = pixels per step
+    cmp     ecx, 0
+    je      standing
 
     ; YOUR TURN
     ; Make the raccoon run once it has the snack.
@@ -351,8 +369,9 @@ move:
 goHome:
     ; The round is over. Go to the nearer side of the screen, and be asleep soon.
     mov     flight, 0
-    cmp     petState, IS_WALKING
-    jne     done
+    call    isWalking
+    test    eax, eax
+    jz      done
     mov     edx, screenInfo.workLeft
     mov     r8d, screenInfo.workRight
     sub     r8d, PET_SIZE
@@ -374,6 +393,10 @@ home:
     mov     homeward, 0
     mov     quietTime, SLEEP_AFTER - NAP_SOON
     call    showStash
+    jmp     done
+
+atLeisure:
+    call    strollPet                   ; if it is on a walk
 done:
     add     rsp, 20h
     pop     rbx

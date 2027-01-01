@@ -19,7 +19,7 @@ jobs:
       fail-fast: false
       matrix:
         # One machine for each combination, all at the same time.
-        check: [Behaviour, Gravity, Windows, Box, Poses, Win, Lose, Nights, Portals, Touch, Tray, Stays, Frozen]
+        check: [Behaviour, Gravity, Windows, Box, Poses, Win, Lose, Nights, Portals, Touch, Carry, Tray, Stays, Frozen]
         build: [debug, release]
     defaults:
       run:

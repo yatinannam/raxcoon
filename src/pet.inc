@@ -8,6 +8,8 @@ BOX_TOP         EQU 12 * 2              ; the box starts this far down its pictu
 PIXEL_SHIFT     EQU 16                  ; fixed point, see physics.asm
 MAX_RIDE        EQU 100                 ; pull a window away faster, and it falls off
 ANY_DISTANCE    EQU 100000              ; pixels. Further than any screen is wide
+WALK_SPEED      EQU 2                   ; pixels per step
+CRAWL_SIZE      EQU 17 * 2              ; how high it is when it crawls
 
 ; What gameState can be.
 NO_ROUND        EQU 0
@@ -33,6 +35,14 @@ IS_LANDING      EQU 3
 IS_SITTING      EQU 4
 IS_SLEEPING     EQU 5
 IS_PLEASED      EQU 6                   ; somebody is stroking it
+IS_HELD         EQU 7                   ; it hangs from your hand
+IS_HOPPING      EQU 8                   ; from one window to the next
+IS_CRAWLING     EQU 9                   ; walking, with no room to stand up
+IS_DUCKING      EQU 10                  ; and not even walking
+
+; What petHeld can be, apart from 0. See touch.asm.
+PRESSED         EQU 1                   ; the button is down. It may be just a click
+CARRIED         EQU 2                   ; the mouse has moved, so it is not
 
 ; The font in sprites.asm. 0 to 9 are the digits.
 LETTER_A        EQU 10

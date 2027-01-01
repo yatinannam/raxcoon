@@ -28,6 +28,9 @@
                    fourth with nothing but the two holes. The same again
     Touch          waits for its first dream of a doughnut, strokes it, opens
                    the menu on it, and clicks the dream to play. The same again
+    Carry          picks the raccoon up, puts it on the middle one of three
+                   windows that stand like steps, and watches it visit the other
+                   two. The left one leaves no room to stand up. The same again
     Tray           icon, menu, Quit, second copies and a taskbar crash.
                    Changes a taskbar setting and restarts the taskbar, so it
                    only ever runs on GitHub
@@ -39,7 +42,7 @@
 #>
 param(
     [Parameter(Mandatory)][string]$Exe,
-    [Parameter(Mandatory)][ValidateSet('Behaviour', 'Gravity', 'Windows', 'Box', 'Poses', 'Win', 'Lose', 'Nights', 'Portals', 'Touch', 'Tray', 'Stays', 'Frozen')][string]$Check,
+    [Parameter(Mandatory)][ValidateSet('Behaviour', 'Gravity', 'Windows', 'Box', 'Poses', 'Win', 'Lose', 'Nights', 'Portals', 'Touch', 'Carry', 'Tray', 'Stays', 'Frozen')][string]$Check,
     [string]$Screenshot,
     [switch]$OnThisPc
 )
@@ -542,6 +545,17 @@ function New-StandIn($Left, $Top, $Width, $Height) {
     $form
 }
 
+# The same, but the part of it that you can see has its edges exactly here.
+function New-ExactStandIn($Left, $Top, $Right, $Bottom) {
+    $form = New-StandIn $Left $Top ($Right - $Left) ($Bottom - $Top)
+    $seen = [Native]::Visible($form.Handle)
+    $form.SetBounds($form.Left + $Left - $seen.Left, $form.Top + $Top - $seen.Top, $form.Width + ($Right - $Left) - ($seen.Right - $seen.Left), $form.Height + ($Bottom - $Top) - ($seen.Bottom - $seen.Top))
+    Wait-Briefly 200
+    $seen = [Native]::Visible($form.Handle)
+    Assert ($seen.Left -eq $Left -and $seen.Top -eq $Top -and $seen.Right -eq $Right) "Test setup failed: the window is at $($seen.Left),$($seen.Top) to $($seen.Right), and should be at $Left,$Top to $Right."
+    $form
+}
+
 # The y position of the floor: the bottom of the space the taskbar leaves free.
 function Get-Floor {
     $rect = New-Object Native+Rect
@@ -566,7 +580,7 @@ function Get-ExpectedLook($Name) {
 
 # How many rows lower than usual its head is in some drawings. src\brain.asm knows
 # this too, in pixels of the screen. Written down twice on purpose.
-$headRows = @{ walk1 = -1; walk2 = -1; sit = 3; happy1 = 3; happy2 = 3; land = 8; sleep1 = 13; sleep2 = 13 }
+$headRows = @{ walk1 = -1; walk2 = -1; sit = 3; happy1 = 3; happy2 = 3; land = 8; sleep1 = 13; sleep2 = 13; crawl1 = 13; crawl2 = 13 }
 
 # The letters of a drawing, all 1024 of them in one text.
 function Read-Drawing($Name) {
@@ -585,7 +599,7 @@ function Get-Drawings($Hat) {
         $colours.Add($line[0], [Convert]::ToInt32('ff' + $line.Substring(2, 6), 16))
     }
     if ($Hat) { $felt = Read-Drawing $Hat }
-    foreach ($name in 'idle', 'blink', 'glance', 'walk1', 'walk2', 'fall1', 'fall2', 'land', 'sit', 'sleep1', 'sleep2', 'happy1', 'happy2') {
+    foreach ($name in 'idle', 'blink', 'glance', 'walk1', 'walk2', 'fall1', 'fall2', 'land', 'sit', 'sleep1', 'sleep2', 'happy1', 'happy2', 'held1', 'held2', 'crawl1', 'crawl2') {
         $letters = Read-Drawing $name
         if ($Hat) {
             for ($at = 0; $at -lt 1024; $at++) {
@@ -1698,6 +1712,140 @@ function Test-Touch($Path) {
 }
 
 # Where our icon is on the screen, or nothing if there is no icon.
+# Lifts the raccoon up to a place and keeps the button pressed. Says where it
+# took hold of it.
+function Lift-Raccoon($Left, $Top, $Steps = 30) {
+    $hold = Grab-Thing (Get-Pet) @(@(32, 45), @(40, 30))
+    $pet = Get-PetRect
+    Move-Mouse ($pet.Left + $hold[0]) ($pet.Top + $hold[1]) ($Left + $hold[0]) ($Top + $hold[1]) $Steps
+    $hold
+}
+
+function Test-Carry($Path) {
+    Clear-Desktop
+    $floor = Get-Floor
+    $drawings = @(Get-Drawings)
+    $process = Start-Pet $Path
+    $forms = @()
+    $down = $false
+    try {
+        Wait-Until { (Get-PetRect).Bottom -eq $floor } 5 'It did not land on the taskbar.'
+        $focus = [Native]::GetForegroundWindow()
+        $down = $true
+        $hold = Lift-Raccoon 400 200
+        $pet = Get-PetRect
+        Assert ($pet.Left -eq 400 -and $pet.Top -eq 200) "We hold it at 400,200, but it is at $($pet.Left),$($pet.Top)."
+        $look = [Native]::Look((Get-Pet), $drawings).Name
+        Assert ($look -like 'held?') "We hold it up, but it looks like this: $look."
+
+        # It cannot be lost. Drag it into the corners, and it stays on the screen.
+        $null = [Native]::SetCursorPos(0, 0)
+        Wait-Briefly 200
+        $pet = Get-PetRect
+        Assert ($pet.Left -eq 0 -and $pet.Top -ge -32 -and $pet.Top -le 0) "In the corner at the top, it is at $($pet.Left),$($pet.Top)."
+        $null = [Native]::SetCursorPos(5000, 5000)
+        Wait-Briefly 200
+        $pet = Get-PetRect
+        $width = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Width
+        Assert ($pet.Right -eq $width -and $pet.Bottom -eq $floor) "In the corner at the bottom, its feet are at $($pet.Right),$($pet.Bottom)."
+        $null = [Native]::SetCursorPos(400 + $hold[0], 200 + $hold[1])
+        Wait-Briefly 100
+        [Native]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+        $down = $false
+        Wait-Until { (Get-PetRect).Bottom -eq $floor } 3 'We let go, but it did not fall.'
+        Assert ((Get-PetRect).Left -eq 400) 'It did not fall straight down.'
+        Write-Host 'Lifts   off the floor with the mouse, hangs there, and falls when let go'
+
+        # Three windows next to each other, like steps, with small gaps.
+        $one = [int]($width / 4); $two = [int]($width * 0.72)
+        $forms = @(
+            New-ExactStandIn 0 37 $one ($floor - 90)
+            New-ExactStandIn ($one + 4) 88 $two ($floor - 90)
+            New-ExactStandIn ($two + 8) 122 $width ($floor - 90)
+        )
+        $tops = @($forms | ForEach-Object { [Native]::Visible($_.Handle) })
+        $focus = [Native]::GetForegroundWindow()
+        $down = $true
+        $null = Lift-Raccoon 400 20
+        [Native]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+        $down = $false
+        $let = Get-Now
+        Wait-Until { (Get-PetRect).Bottom -eq 88 } 3 "We dropped it on a window, but its feet are at $((Get-PetRect).Bottom), not at 88."
+        Write-Host 'Drops   onto the window we hold it over'
+
+        # Now leave it alone and watch.
+        $null = [Native]::SetCursorPos($width / 2, $floor - 150)
+        $clock = [Diagnostics.Stopwatch]::StartNew()
+        $visits = @(1); $looks = @{}; $seenTop = $false
+        $busy = [Native]::Busy($process.Handle)
+        while (($visits -join '') -notmatch '0.*2.*0|2.*0.*2') {
+            Assert ($clock.Elapsed.TotalSeconds -lt 100) "After 100 seconds it has only been on these windows: $($visits -join ', ')."
+            $pet = Get-PetRect
+            Assert ($pet.Bottom -lt 200) "It fell off. Its feet are at $($pet.Left + 32),$($pet.Bottom), and it was on these windows: $($visits -join ', ')."
+            for ($i = 0; $i -lt 3; $i++) {
+                $middle = $pet.Left + 32
+                if ($pet.Bottom -eq $tops[$i].Top -and $middle -ge $tops[$i].Left -and $middle -lt $tops[$i].Right) {
+                    if ($visits[-1] -ne $i) { $visits += $i }
+                    $look = [Native]::Look((Get-Pet), $drawings).Name
+                    $looks["$i $look"] = $true
+                    if ($Screenshot -and $i -eq 0 -and -not $seenTop) { $seenTop = $true; $null = Save-Desktop $Screenshot }
+                }
+            }
+            Start-Sleep -Milliseconds 15
+        }
+        $seconds = [Math]::Round($clock.Elapsed.TotalSeconds)
+        $percent = [Math]::Round(([Native]::Busy($process.Handle) - $busy) / $clock.ElapsedMilliseconds * 100, 2)
+        Write-Host "Walks   along all three, in this order: $($visits -join ', '). That took $seconds seconds"
+        Write-Host "Cost    $percent percent of one processor core during the walk"
+        Assert ($percent -le 5) 'Too busy for a walk.'
+        Assert ($looks['0 crawl1'] -and $looks['0 crawl2']) "On the left one there is no room to stand, but it looked like this: $($looks.Keys -join ', ')."
+        Assert ($looks['1 walk1'] -and $looks['1 walk2'] -and $looks['1 idle']) "On the middle one it looked like this: $($looks.Keys -join ', ')."
+        for ($i = 0; $i -lt 3; $i++) {
+            $seen = [Native]::Visible($forms[$i].Handle)
+            Assert ($seen.Left -eq $tops[$i].Left -and $seen.Top -eq $tops[$i].Top) "It moved window $i. Nobody may do that but you."
+        }
+        Assert ([Native]::GetForegroundWindow() -eq $focus) 'It took focus.'
+        $heard = @(Get-Heard $Path | Where-Object { $_.Time -gt $let + 1 }).Name
+        $hops = @($heard | Where-Object { $_ -eq 'hop' }).Count
+        Assert ($hops -ge $visits.Count - 1) "It was on $($visits.Count) windows one after the other, but hopped only $hops times."
+        Assert ('fall' -notin $heard) 'It screams when it hops. It is braver than that.'
+        Write-Host "Hops    from one to the next, $hops times, and crawls where it cannot stand"
+
+        # Click it, and it waits until you have clicked its dream, too.
+        Wait-Until { (Get-PetRect).Bottom -eq 88 -or (Get-PetRect).Bottom -eq 122 } 60 'It does not come back to where we can click it.'
+        $before = Get-PetRect
+        $null = [Native]::SetCursorPos($before.Left + 32, $before.Top + 45)
+        Wait-Until { $a = (Get-PetRect).Left; Start-Sleep -Milliseconds 120; $a -eq (Get-PetRect).Left } 3 'It does not stop for a mouse on its fur.'
+        $pet = Get-PetRect
+        Click-At ($pet.Left + 32) ($pet.Top + 45)
+        Wait-Until { Test-Look (Get-Snack) 'dream' } 1 'We clicked it, but it does not dream.'
+        $pet = Get-PetRect
+        Wait-Briefly 1500
+        Assert ((Get-PetRect).Left -eq $pet.Left) 'It runs away with its dream.'
+        Start-Dream 1
+        Write-Host 'Waits   when there is a mouse on its fur, and while it dreams'
+
+        # In a round, your hands are too good. It has to walk.
+        Wait-Until { [Native]::Look((Get-Pet), $drawings).Name -notlike 'fall?' } 5 'It never lands.'
+        $down = $true
+        $null = Grab-Thing (Get-Pet) @(@(32, 45), @(40, 30))
+        $held = Get-PetRect
+        for ($i = 1; $i -le 20; $i++) {
+            $null = [Native]::SetCursorPos($held.Left + 32, $held.Top + 45 + 10 * $i)
+            Start-Sleep -Milliseconds 16
+            Assert ([Native]::Look((Get-Pet), $drawings).Name -notlike 'held?') 'We picked it up during a round.'
+        }
+        Write-Host 'Busy    during a round, and nobody can pick it up'
+        Assert (-not $process.HasExited) "It ended with code $($process.ExitCode)."
+        Write-Host "Passed  $Path"
+    }
+    finally {
+        if ($down) { [Native]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero) }
+        foreach ($form in $forms) { $form.Close() }
+        if (-not $process.HasExited) { $process.Kill() }
+    }
+}
+
 function Get-IconRect($Window) {
     $id = New-Object Native+IconId
     $id.Size = [System.Runtime.InteropServices.Marshal]::SizeOf([type][Native+IconId])
@@ -1920,6 +2068,7 @@ try {
         'Nights' { Test-Nights $copy }
         'Portals' { Test-Portals $copy }
         'Touch' { Test-Touch $copy }
+        'Carry' { Test-Carry $copy }
         'Tray' { Test-Tray $copy }
         'Stays' { Test-Stays $copy }
         'Frozen' { Test-Frozen $Exe }

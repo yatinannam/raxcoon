@@ -167,7 +167,7 @@ lookAt PROC FRAME
     cmp     eax, MIN_HEIGHT
     jl      seen
     mov     [rsi].SURFACE.counts, 1
-    jmp     checkRoom
+    jmp     yourWindow
 
 ourBox:
     ; We know where our own box is, without asking.
@@ -185,13 +185,17 @@ ourBox:
     mov     [rsi].SURFACE.top, eax
     add     eax, PET_SIZE - BOX_TOP
     mov     [rsi].SURFACE.bottom, eax
+    mov     ecx, PET_SIZE               ; nobody crawls on a box
+    jmp     checkRoom
 
+yourWindow:
+    mov     ecx, CRAWL_SIZE             ; on a window, crawling is good enough
 checkRoom:
     ; Maximised windows end here. On top of one, the raccoon would be above
     ; the top of the screen.
     mov     eax, [rsi].SURFACE.top
     sub     eax, screenInfo.workTop
-    cmp     eax, PET_SIZE
+    cmp     eax, ecx
     jl      seen
     mov     [rsi].SURFACE.standable, 1
 seen:

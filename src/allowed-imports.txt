@@ -17,7 +17,7 @@ DwmGetWindowAttribute       # where the visible part of a window is
 EnumWindows                 # find the windows to stand on
 ExitProcess                 # quit
 FindResourceA               # find a recording inside our own .exe
-GetCursorPos                # open the menu at the mouse, and drag our box with it
+GetCursorPos                # open the menu at the mouse, and drag our own things with it
 GetForegroundWindow         # who had the keyboard before our menu, to give it back
 GetLastError                # ask why the last call went wrong
 GetMonitorInfoA             # find out where the taskbar starts
@@ -37,10 +37,10 @@ QueryPerformanceCounter     # read the stopwatch
 QueryPerformanceFrequency   # find out how fast the stopwatch counts
 RegisterClassExA            # describe our window to Windows before opening it
 RegisterWindowMessageA      # hear about it when the taskbar restarts
-ReleaseCapture              # the player let go of our box
+ReleaseCapture              # the player let go of our raccoon, box or hole
 SelectObject                # put our picture on our drawing surface
 SendMessageTimeoutA         # only to ourselves: the watchdog asks if we are stuck
-SetCapture                  # follow the mouse while the player drags our box
+SetCapture                  # follow the mouse while the player drags one of those
 SetForegroundWindow         # the keyboard goes to our menu, and back when it closes
 SetWaitableTimer            # set the timer
 Shell_NotifyIconA           # add and remove our icon near the clock

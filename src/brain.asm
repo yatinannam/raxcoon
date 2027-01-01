@@ -15,12 +15,17 @@ EXTERN boredLeft:DWORD                  ; in game.asm
 EXTERN gameState:DWORD
 EXTERN homeward:DWORD
 EXTERN pet:ACTOR                        ; in physics.asm
+EXTERN screenInfo:MONITORINFO
 EXTERN spriteBlink:BYTE                 ; in sprites.asm
+EXTERN spriteCrawl1:BYTE
+EXTERN spriteCrawl2:BYTE
 EXTERN spriteFall1:BYTE
 EXTERN spriteFall2:BYTE
 EXTERN spriteGlance:BYTE
 EXTERN spriteHappy1:BYTE
 EXTERN spriteHappy2:BYTE
+EXTERN spriteHeld1:BYTE
+EXTERN spriteHeld2:BYTE
 EXTERN spriteIdle:BYTE
 EXTERN spriteLand:BYTE
 EXTERN spriteSit:BYTE
@@ -29,7 +34,10 @@ EXTERN spriteSleep2:BYTE
 EXTERN spriteWalk1:BYTE
 EXTERN spriteWalk2:BYTE
 EXTERN playSound:PROC                   ; in sound.asm
-EXTERN stroked:DWORD                    ; in touch.asm
+EXTERN hopping:DWORD                    ; in stroll.asm
+EXTERN pacing:DWORD
+EXTERN petHeld:DWORD                    ; in touch.asm
+EXTERN stroked:DWORD
 EXTERN __ImageBase:BYTE                 ; the linker's name for our first byte
 
 ; What can be true about the raccoon right now. Each fact is one bit, so that
@@ -41,28 +49,36 @@ ERRAND          EQU 8                   ; it has somewhere to go
 QUIET           EQU 16                  ; nothing has happened for a long time
 FILM_OVER       EQU 32                  ; the film got to its end just now
 STROKED_ENOUGH  EQU 64                  ; somebody is being very nice to it
+IN_HAND         EQU 128                 ; somebody has picked it up
+HOPPING_NOW     EQU 256                 ; it is in the air, and it meant to be
+LOW_CEILING     EQU 512                 ; standing up, it would bump its head
 
-ANY             EQU 0FFh                ; any state at all
+ANY             EQU 0FFFFh              ; any state at all
 
 ; One line of the table below.
 RULE STRUCT
-    from            BYTE ?              ; for which states, one bit each
-    needs           BYTE ?              ; facts that must all be true
-    unless          BYTE ?              ; facts that must all be false
-    becomes         BYTE ?              ; the next state
+    from            WORD ?              ; for which states, one bit each
+    needs           WORD ?              ; facts that must all be true
+    unless          WORD ?              ; facts that must all be false
+    becomes         WORD ?              ; the next state
 RULE ENDS
 
 .const
 
 ; The whole mind of a raccoon. Read it from the top. The first line that fits
 ; wins, and the last line always fits.
-rules           RULE <ANY, IN_AIR, 0, IS_FALLING>
-                RULE <1 SHL IS_FALLING, 0, 0, IS_LANDING>
+rules           RULE <ANY, IN_HAND, 0, IS_HELD>
+                RULE <ANY, HOPPING_NOW, LOW_CEILING, IS_HOPPING>
+                RULE <ANY, HOPPING_NOW, 0, IS_CRAWLING>
+                RULE <ANY, IN_AIR, 0, IS_FALLING>
+                RULE <1 SHL IS_FALLING + 1 SHL IS_HELD, 0, 0, IS_LANDING>
                 RULE <1 SHL IS_LANDING, 0, FILM_OVER, IS_LANDING>
-                RULE <ANY, STROKED_ENOUGH, ERRAND, IS_PLEASED>
+                RULE <ANY, STROKED_ENOUGH, ERRAND + LOW_CEILING, IS_PLEASED>
                 RULE <ANY, QUIET, 0, IS_SLEEPING>
                 RULE <ANY, ON_BOX, BORED, IS_SITTING>
-                RULE <ANY, ERRAND, 0, IS_WALKING>
+                RULE <ANY, ERRAND, LOW_CEILING, IS_WALKING>
+                RULE <ANY, ERRAND, 0, IS_CRAWLING>
+                RULE <ANY, LOW_CEILING, 0, IS_DUCKING>
                 RULE <ANY, 0, 0, IS_IDLE>
 
 ; The films. Each line is a picture, how many steps to show it, how many pixels
@@ -125,6 +141,24 @@ pleasedFilm     SHOT <IMAGEREL spriteHappy1, 30, 6, 0>
                 SHOT <IMAGEREL spriteHappy2, 30, 6, 0>
                 SHOT <IMAGEREL pleasedFilm, 0, 0, 0>
 
+; It says "hup" when you pick it up. Then it hangs there, and swings its legs.
+heldFilm        SHOT <IMAGEREL spriteHeld1, 18, 0, SOUND_HOP>
+swinging        SHOT <IMAGEREL spriteHeld2, 18, 0, 0>
+                SHOT <IMAGEREL spriteHeld1, 18, 0, 0>
+                SHOT <IMAGEREL swinging, 0, 0, 0>
+
+; One long stride, until it lands.
+hoppingFilm     SHOT <IMAGEREL spriteWalk1, 60, -2, SOUND_HOP>
+                SHOT <IMAGEREL spriteWalk1, 60, -2, 0>
+                SHOT <IMAGEREL hoppingFilm, 0, 0, 0>
+
+crawlingFilm    SHOT <IMAGEREL spriteCrawl1, 10, 26, SOUND_STEP1>
+                SHOT <IMAGEREL spriteCrawl2, 10, 26, SOUND_STEP2>
+                SHOT <IMAGEREL crawlingFilm, 0, 0, 0>
+
+duckingFilm     SHOT <IMAGEREL spriteCrawl1, 60, 26, 0>
+                SHOT <IMAGEREL duckingFilm, 0, 0, 0>
+
 ; Which film belongs to which state, in the order of the numbers in pet.inc.
 films           DD IMAGEREL idleFilm
                 DD IMAGEREL walkingFilm
@@ -133,6 +167,10 @@ films           DD IMAGEREL idleFilm
                 DD IMAGEREL sittingFilm
                 DD IMAGEREL sleepingFilm
                 DD IMAGEREL pleasedFilm
+                DD IMAGEREL heldFilm
+                DD IMAGEREL hoppingFilm
+                DD IMAGEREL crawlingFilm
+                DD IMAGEREL duckingFilm
 
 .data?
 
@@ -165,6 +203,25 @@ startFilm PROC
     mov     filmLeft, ecx
     ret
 startFilm ENDP
+
+
+; ----------------------------------------------------------------------------
+; isWalking - is it on its feet and on its way, standing up or not?
+;
+; Inputs:  petState
+; Output:  eax = 1 if it is, otherwise 0
+; Changes: flags
+; ----------------------------------------------------------------------------
+isWalking PROC
+    mov     eax, 1
+    cmp     petState, IS_WALKING
+    je      done
+    cmp     petState, IS_CRAWLING
+    je      done
+    xor     eax, eax
+done:
+    ret
+isWalking ENDP
 
 
 ; ----------------------------------------------------------------------------
@@ -213,7 +270,20 @@ lookAround:
     cmp     pet.resting, 0
     jne     hasFooting
     or      r8d, IN_AIR
+    cmp     hopping, 0
+    je      hasFooting
+    or      r8d, HOPPING_NOW
 hasFooting:
+    cmp     petHeld, CARRIED
+    jne     notInHand
+    or      r8d, IN_HAND
+notInHand:
+    mov     eax, pet.y
+    sar     eax, PIXEL_SHIFT
+    cmp     eax, screenInfo.workTop
+    jge     enoughRoom
+    or      r8d, LOW_CEILING
+enoughRoom:
     mov     rax, box.window
     cmp     pet.standingOn, rax
     jne     notOnBox
@@ -223,8 +293,9 @@ notOnBox:
     jle     notBored
     or      r8d, BORED
 notBored:
-    cmp     homeward, 0
-    jne     busy
+    mov     eax, homeward
+    or      eax, pacing
+    jnz     busy
     cmp     gameState, PLAYING
     jne     notBusy
 busy:
@@ -272,11 +343,11 @@ decide:
     lea     r10, rules - SIZEOF RULE
 nextRule:
     add     r10, SIZEOF RULE
-    test    [r10].RULE.from, al
+    test    [r10].RULE.from, ax
     jz      nextRule                    ; not for this state
-    test    [r10].RULE.needs, r9b
+    test    [r10].RULE.needs, r9w
     jnz     nextRule                    ; it needs something that is not true
-    test    [r10].RULE.unless, r8b
+    test    [r10].RULE.unless, r8w
     jnz     nextRule
 
     movzx   ecx, [r10].RULE.becomes

@@ -164,7 +164,7 @@ updatePortals PROC FRAME
 
     cmp     portalHeld, 0
     je      notHeld
-    WINCALL followMouse, portalHeld, ANY_DISTANCE
+    WINCALL followMouse, portalHeld, ANY_DISTANCE, BOX_TOP
 notHeld:
 
     ; YOUR TURN

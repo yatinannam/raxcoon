@@ -43,7 +43,7 @@ boxName         DB "RaxcoonBox", 0
 
 .data?
 
-PUBLIC box, boxHeld, boxLife, boxPuff
+PUBLIC box, boxHeld, boxLife, boxPuff, grabX, grabY
 
 ALIGN 8
 box             ACTOR <>
@@ -325,7 +325,7 @@ carryBox PROC FRAME
     mov     ebx, ANY_DISTANCE
 heavy:
 
-    WINCALL followMouse, ADDR box, rbx
+    WINCALL followMouse, ADDR box, rbx, BOX_TOP
     mov     box.speed, 0
     mov     box.standingOn, 0
     mov     box.resting, 1              ; held things do not fall
@@ -369,6 +369,7 @@ takeHold ENDP
 ;
 ; Inputs:  rcx = address of its ACTOR
 ;          edx = how far it can go at most, more than 0
+;          r8d = how many pixels of its picture may be above the screen
 ; Output:  its x and y
 ; Changes: rax, rcx, rdx, r8 to r11, xmm0 to xmm5, flags, mouseX, mouseY
 ; ----------------------------------------------------------------------------
@@ -377,11 +378,14 @@ followMouse PROC FRAME
     .pushreg rbx
     push    rsi
     .pushreg rsi
-    sub     rsp, 28h
-    .allocstack 28h
+    push    rdi
+    .pushreg rdi
+    sub     rsp, 20h
+    .allocstack 20h
     .endprolog
     mov     rsi, rcx                    ; rsi = the thing
     mov     ebx, edx                    ; ebx = how far
+    mov     edi, r8d                    ; edi = how much of it can stick out
 
     WINCALL GetCursorPos, ADDR mouseX
     mov     ecx, [rsi].ACTOR.x
@@ -395,7 +399,7 @@ followMouse PROC FRAME
     mov     edx, mouseY
     sub     edx, grabY
     mov     eax, screenInfo.workTop
-    sub     eax, BOX_TOP
+    sub     eax, edi
     cmp     edx, eax
     cmovl   edx, eax                    ; not above the top of the screen
     mov     eax, floorY
@@ -408,7 +412,8 @@ followMouse PROC FRAME
     call    moveToward
     shl     eax, PIXEL_SHIFT
     mov     [rsi].ACTOR.y, eax
-    add     rsp, 28h
+    add     rsp, 20h
+    pop     rdi
     pop     rsi
     pop     rbx
     ret

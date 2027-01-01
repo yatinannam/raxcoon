@@ -2,7 +2,8 @@
 ; touch.asm - what the raccoon makes of your mouse
 ;
 ; Click it, and it thinks of a doughnut. Click the thought, and there is a round.
-; Stroke it, and it is pleased. Right-click it for the menu.
+; Stroke it, and it is pleased. Right-click it for the menu. Press and move, and
+; it hangs from your hand until you let go. See stroll.asm for what it does then.
 ;
 ; The thought borrows the snack's window, because there is never a snack and a
 ; thought of one at the same time.
@@ -11,25 +12,35 @@
 INCLUDE win64.inc
 INCLUDE pet.inc
 
+EXTERN followMouse:PROC                 ; in box.asm
+EXTERN grabX:DWORD
+EXTERN grabY:DWORD
+EXTERN takeHold:PROC
 EXTERN gameState:DWORD                  ; in game.asm
+EXTERN homeward:DWORD
 EXTERN overHead:PROC
 EXTERN snack:ACTOR
 EXTERN pet:ACTOR                        ; in physics.asm
 EXTERN spriteDream:BYTE                 ; in sprites.asm
 EXTERN spriteSnack:BYTE
+EXTERN showStash:PROC                   ; in stash.asm
+EXTERN endStroll:PROC                   ; in stroll.asm
+EXTERN putDown:PROC
 EXTERN showMenu:PROC                    ; in tray.asm
 EXTERN showActor:PROC                   ; in window.asm
 
 DREAM_STEPS     EQU 10 * 60             ; how long it thinks of a doughnut
 STROKE_PATIENCE EQU 90                  ; steps from one stroke to the next
 STROKE_JUMP     EQU 48                  ; pixels. No hand strokes in steps this big
+SHAKY_HAND      EQU 4                   ; pixels a mouse moves during a mere click
 
 .data?
 
-PUBLIC dreamLeft, greeted, stroked
+PUBLIC dreamLeft, greeted, petHeld, stroked
 
 dreamLeft       DWORD ?                 ; steps until the thought is gone
 greeted         DWORD ?                 ; 1 once it has had its first thought
+petHeld         DWORD ?                 ; 0, PRESSED or CARRIED
 stroked         DWORD ?                 ; pixels of stroking so far
 strokeLeft      DWORD ?                 ; steps until it forgets about them
 lastX           DWORD ?                 ; where the mouse was on the raccoon
@@ -51,12 +62,18 @@ touchPet PROC FRAME
 
     cmp     edx, WM_RBUTTONUP
     je      menu
+    cmp     edx, WM_CAPTURECHANGED
+    je      outOfHand
     cmp     gameState, PLAYING
     je      done                        ; it has no time for you now
+    cmp     edx, WM_LBUTTONDOWN
+    je      buttonDown
     cmp     edx, WM_LBUTTONUP
-    je      clicked
+    je      released
     cmp     edx, WM_MOUSEMOVE
     jne     done
+    cmp     petHeld, 0
+    jne     moved
 
     ; lParam says where on the raccoon the mouse is: x in its lower 2 bytes, y in
     ; the next 2. How far is that from the last place?
@@ -87,9 +104,58 @@ touchPet PROC FRAME
     mov     strokeLeft, STROKE_PATIENCE
     jmp     done
 
-clicked:
-    call    startDream
+buttonDown:
+    ; A click, or the start of something bigger? That depends on what the mouse
+    ; does next.
+    mov     petHeld, PRESSED
+    call    takeHold
     jmp     done
+
+moved:
+    cmp     petHeld, CARRIED
+    je      done                        ; carryPet takes care of it
+    ; Adding SHAKY_HAND first turns "between -4 and 4" into "between 0 and 8", and
+    ; ja sees negative numbers as huge ones.
+    movsx   eax, r9w
+    sub     eax, grabX
+    add     eax, SHAKY_HAND
+    cmp     eax, SHAKY_HAND * 2
+    ja      pickUp
+    sar     r9d, 16
+    sub     r9d, grabY
+    add     r9d, SHAKY_HAND
+    cmp     r9d, SHAKY_HAND * 2
+    jbe     done
+pickUp:
+    mov     petHeld, CARRIED
+    mov     pet.standingOn, 0
+    mov     pet.resting, 0
+    mov     pet.speed, 0
+    call    endStroll
+    cmp     homeward, 0
+    je      done
+    mov     homeward, 0                 ; no bed for now,
+    call    showStash                   ; and it drops what it was carrying home
+    jmp     done
+
+released:
+    cmp     petHeld, CARRIED
+    je      release
+    mov     petHeld, 0                  ; so there is nothing to put down
+    call    startDream
+release:
+    ; This makes Windows send WM_CAPTURECHANGED. It also comes when something
+    ; else interrupts us, so the raccoon can never stay stuck to the pointer.
+    WINCALL ReleaseCapture
+    jmp     done
+
+outOfHand:
+    cmp     petHeld, CARRIED
+    mov     petHeld, 0                  ; leaves the flags alone
+    jne     done
+    call    putDown
+    jmp     done
+
 menu:
     ; Somebody may be typing right now. Their window gets the keyboard back.
     WINCALL GetForegroundWindow
@@ -99,6 +165,51 @@ done:
     add     rsp, 28h
     ret
 touchPet ENDP
+
+
+; ----------------------------------------------------------------------------
+; carryPet - bring the raccoon to the mouse pointer
+;
+; It is in the air all the time, but it does not fall.
+;
+; Inputs:  petHeld is CARRIED
+; Output:  pet
+; Changes: rax, rcx, rdx, r8 to r11, xmm0 to xmm5, flags
+; ----------------------------------------------------------------------------
+carryPet PROC FRAME
+    sub     rsp, 28h
+    .allocstack 28h
+    .endprolog
+    ; Its head may leave the screen, or its feet would never get onto a window
+    ; close to the top.
+    WINCALL followMouse, ADDR pet, ANY_DISTANCE, PET_SIZE - CRAWL_SIZE
+    add     rsp, 28h
+    ret
+carryPet ENDP
+
+
+; ----------------------------------------------------------------------------
+; takeAway - take the raccoon out of the player's hand, because a round begins
+;
+; Inputs:  none
+; Output:  petHeld
+; Changes: rax, rcx, rdx, r8 to r11, xmm0 to xmm5, flags
+; ----------------------------------------------------------------------------
+takeAway PROC FRAME
+    sub     rsp, 28h
+    .allocstack 28h
+    .endprolog
+    call    endStroll
+    cmp     petHeld, 0
+    je      done
+    ; ReleaseCapture calls touchPet before it returns, and that would put the
+    ; raccoon down for a walk. So say first that nobody holds it.
+    mov     petHeld, 0
+    call    ReleaseCapture
+done:
+    add     rsp, 28h
+    ret
+takeAway ENDP
 
 
 ; ----------------------------------------------------------------------------

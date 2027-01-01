@@ -79,8 +79,16 @@ EXTERN switchSound:PROC
 EXTERN showStash:PROC                   ; in stash.asm
 EXTERN stash:ACTOR
 EXTERN stashed:DWORD
+EXTERN endStroll:PROC                   ; in stroll.asm
+EXTERN hopping:DWORD
+EXTERN imagined:ACTOR
+EXTERN movePet:PROC
+EXTERN pacing:DWORD
+EXTERN putDown:PROC
+EXTERN strollLeft:DWORD
 EXTERN dreamLeft:DWORD                  ; in touch.asm
 EXTERN greeted:DWORD
+EXTERN petHeld:DWORD
 EXTERN touchPet:PROC
 EXTERN updateTouch:PROC
 EXTERN createCanvas:PROC                ; in window.asm
@@ -100,6 +108,7 @@ OUR_BOX         EQU 7FFF0002h
 NOTEPAD         EQU 7FFF0003h
 BROWSER         EQU 7FFF0004h
 OUR_SNACK       EQU 7FFF0005h
+SHELL           EQU 7FFF0006h
 
 ; Put the pet somewhere, moving at some speed, above some floor. x is 100, so
 ; its feet are at 132, and they are 64 pixels below y.
@@ -136,6 +145,36 @@ ENDM
 THINK_FOR MACRO count
     mov     ecx, count
     call    think
+ENDM
+
+; Let it live for this many steps between rounds.
+WANDER_FOR MACRO count
+    mov     ecx, count
+    call    wander
+ENDM
+
+; End the program with this number if it does not get to this window within
+; 4000 steps, or if it touches the floor on the way.
+EXPECTVISIT MACRO number, handle
+    mov     ecx, handle
+    call    visit
+    EXPECT  number, eax, 1
+ENDM
+
+; End the program with this number if it leaves its window in the next 1500 steps,
+; even if it comes back. That is long enough to see both ends.
+EXPECTSTAYS MACRO number
+    mov     statesSeen, 0
+    WANDER_FOR 1500
+    mov     eax, statesSeen
+    and     eax, 1 SHL IS_HOPPING + 1 SHL IS_FALLING
+    EXPECT  number, eax, 0
+ENDM
+
+; Put the raccoon down with its feet at some height. The middle of them is at 132.
+PUT_AT MACRO feet
+    PLACE   (feet - PET_SIZE), 0, 636
+    call    putDown
 ENDM
 
 ; End the program with this number if the sign on the bin does not say this: how
@@ -175,6 +214,8 @@ connections     DWORD ?                 ; how many were ever opened
 heard           DWORD ?                 ; the sound that started last
 heardCount      DWORD ?                 ; how many started
 broken          DWORD ?                 ; how many more times to fail
+
+statesSeen      DWORD ?                 ; what wander has seen it do, one bit each
 
 .code
 
@@ -1328,7 +1369,239 @@ stillHeld:
     ; 218: a pleased raccoon sits, and its hat goes down with its head.
     EXPECT  218, pet.topDrop, 3
 
+    ; ---- In your hand ----
+
+    ; 220 and 221: pressing and letting go in the same place is a click.
+    mov     ecx, 90
+    call    updateTouch                 ; no more stroking
+    mov     gameState, NO_ROUND
+    mov     homeward, 0
+    mov     dreamLeft, 0
+    call    layFlat
+    WINCALL touchPet, 0, WM_LBUTTONDOWN, 0, 20 SHL 16 + 30
+    WINCALL touchPet, 0, WM_LBUTTONUP, 0, 20 SHL 16 + 30
+    EXPECT  220, dreamLeft, 600
+    EXPECT  221, petHeld, 0
+
+    ; 222 to 224: hands shake a little. But moving the mouse further than that
+    ; picks it up.
+    mov     dreamLeft, 0
+    WINCALL touchPet, 0, WM_LBUTTONDOWN, 0, 20 SHL 16 + 30
+    WINCALL touchPet, 0, WM_MOUSEMOVE, 0, 23 SHL 16 + 27
+    EXPECT  222, petHeld, PRESSED
+    WINCALL touchPet, 0, WM_MOUSEMOVE, 0, 15 SHL 16 + 30
+    EXPECT  223, petHeld, CARRIED
+    THINK_FOR 1
+    EXPECT  224, petState, IS_HELD
+
+    ; 225 to 228: letting go is not a click now. It falls.
+    WINCALL touchPet, 0, WM_LBUTTONUP, 0, 15 SHL 16 + 30
+    EXPECT  225, dreamLeft, 0
+    WINCALL touchPet, 0, WM_CAPTURECHANGED, 0, 0
+    EXPECT  226, petHeld, 0
+    EXPECT  227, pet.resting, 0
+    THINK_FOR 1
+    EXPECT  228, petState, IS_FALLING
+
+    ; 229 and 230: nobody puts a raccoon down to the pixel. With its feet a little
+    ; too low, it still gets onto the window.
+    WINDOW  0, NOTEPAD, 0, 300, 400, 450, 1
+    mov     surfaceCount, 1
+    PUT_AT  320
+    mov     ecx, 1
+    call    wander
+    EXPECT  229, pet.standingOn, NOTEPAD
+    EXPECT  230, petState, IS_LANDING
+
+    ; 231: but not with half of it inside.
+    PUT_AT  340
+    WANDER_FOR 100
+    EXPECT  231, pet.y, 636 * PIXEL
+
+    ; 232: during a round, nobody can pick it up. That would be too easy.
+    mov     night, 0
+    call    startRound
+    WINCALL touchPet, 0, WM_LBUTTONDOWN, 0, 0
+    WINCALL touchPet, 0, WM_MOUSEMOVE, 0, 40
+    EXPECT  232, petHeld, 0
+
+    ; 233 to 235: pick it up on its way to bed, and it stays up. It drops its
+    ; doughnuts right there.
+    call    deliver
+    mov     stash.here, 0
+    EXPECT  233, homeward, 1
+    WINCALL touchPet, 0, WM_LBUTTONDOWN, 0, 0
+    WINCALL touchPet, 0, WM_MOUSEMOVE, 0, 40
+    EXPECT  234, homeward, 0
+    EXPECT  235, stash.here, 1
+
+    ; 236: a round takes it out of your hand.
+    mov     night, 0
+    call    startRound
+    EXPECT  236, petHeld, 0
+
+    ; ---- Going for a walk ----
+
+    ; 237 to 239: put down on three windows next to each other, like steps, it
+    ; visits all of them, and comes back. It hops over the gaps.
+    mov     gameState, NO_ROUND
+    mov     homeward, 0
+    mov     dreamLeft, 0
+    WINDOW  0, NOTEPAD, 0, 200, 300, 650, 1
+    WINDOW  1, BROWSER, 306, 251, 640, 650, 1
+    WINDOW  2, SHELL, 648, 285, 1000, 650, 1
+    mov     surfaceCount, 3
+    PUT_AT  150
+    WANDER_FOR 60
+    mov     statesSeen, 0
+    EXPECTVISIT 237, SHELL
+    EXPECTVISIT 238, NOTEPAD
+    mov     eax, statesSeen
+    and     eax, 1 SHL IS_HOPPING + 1 SHL IS_FALLING + 1 SHL IS_LANDING
+    EXPECT  239, eax, 1 SHL IS_HOPPING
+
+    ; 258: and it landed exactly where it had imagined.
+    mov     eax, imagined.x
+    EXPECT  258, pet.x, eax
+
+    ; 240: with nowhere to go, it turns around, and stays on its window.
+    mov     surfaceCount, 1
+    PUT_AT  200
+    WANDER_FOR 60
+    EXPECTSTAYS 240
+
+    ; 259: the floor is no window, not even when it is close.
+    WINDOW  0, NOTEPAD, 0, 600, 300, 650, 1
+    PUT_AT  600
+    WANDER_FOR 60
+    EXPECTSTAYS 259
+
+    ; 260: this window ends where the screen stops the raccoon. It must not jump up
+    ; and down there for ever.
+    WINDOW  0, NOTEPAD, 0, 300, 970, 650, 1
+    PUT_AT  300
+    WANDER_FOR 60
+    EXPECTSTAYS 260
+
+    ; 241 to 243: the same when the next one is too high, too low or too far.
+    WINDOW  0, NOTEPAD, 0, 300, 300, 650, 1
+    WINDOW  1, BROWSER, 306, 100, 640, 650, 1
+    mov     surfaceCount, 2
+    PUT_AT  300
+    WANDER_FOR 60
+    EXPECTSTAYS 241
+    mov     surfaces[SIZEOF SURFACE].top, 500
+    EXPECTSTAYS 242
+    mov     surfaces[SIZEOF SURFACE].top, 300
+    mov     surfaces[SIZEOF SURFACE].left, 550
+    EXPECTSTAYS 243
+
+    ; 244 and 245: a window in front hides the rest of this one. So climb that.
+    WINDOW  0, BROWSER, 400, 250, 900, 650, 1
+    WINDOW  1, NOTEPAD, 0, 300, 600, 650, 1
+    PUT_AT  300
+    EXPECTVISIT 244, BROWSER
+    EXPECTVISIT 245, NOTEPAD
+
+    ; 246 to 248: it stands still while it dreams, so that you can click that, and
+    ; while you press the button. Then it goes on.
+    mov     surfaceCount, 1
+    WINDOW  0, NOTEPAD, 0, 300, 1000, 650, 1
+    PUT_AT  300
+    WANDER_FOR 200
+    mov     dreamLeft, 600
+    WANDER_FOR 2
+    mov     ebx, pet.x
+    WANDER_FOR 100
+    EXPECT  246, pet.x, ebx
+    mov     dreamLeft, 0
+    mov     petHeld, PRESSED
+    WANDER_FOR 100
+    EXPECT  247, pet.x, ebx
+    mov     petHeld, 0
+    WANDER_FOR 100
+    cmp     pet.x, ebx
+    je      stoodStill
+
+    ; 249 and 250: the walk takes three minutes. Two minutes later, it sleeps.
+    PUT_AT  300
+    WANDER_FOR 3 * 3600 + 60
+    EXPECT  249, strollLeft, 0
+    WANDER_FOR 2 * 3600 + 60
+    EXPECT  250, petState, IS_SLEEPING
+
+    ; 261: when the time is up, it stops in the middle of a step.
+    PUT_AT  300
+    WANDER_FOR 60
+    mov     pacing, 1
+    mov     strollLeft, 1
+    WANDER_FOR 1
+    EXPECT  261, pacing, 0
+
+    ; 251: a round is more important than a walk.
+    PUT_AT  300
+    WANDER_FOR 100
+    call    startRound
+    mov     eax, strollLeft
+    or      eax, pacing
+    EXPECT  251, eax, 0
+    mov     gameState, NO_ROUND
+
+    ; 252 and 253: pull the window away while it is in the air, and it notices.
+    WINDOW  0, NOTEPAD, 0, 200, 300, 650, 1
+    WINDOW  1, BROWSER, 306, 251, 640, 650, 1
+    mov     surfaceCount, 2
+    PUT_AT  200
+    mov     ebx, 4000
+notYetHopping:
+    dec     ebx
+    jz      neverHopped
+    WANDER_FOR 1
+    cmp     hopping, 0
+    je      notYetHopping
+    mov     surfaceCount, 0
+    mov     statesSeen, 0
+    WANDER_FOR 100
+    bt      statesSeen, IS_FALLING
+    setc    al
+    movzx   eax, al
+    EXPECT  252, eax, 1
+    EXPECT  253, pet.y, 636 * PIXEL
+
+    ; 254 to 256: with no room to stand up, it ducks, and crawls. That is good
+    ; enough for a round, too.
+    call    endStroll
+    WINDOW  0, NOTEPAD, 0, 37, 300, 650, 1
+    mov     surfaceCount, 1
+    PLACE   (37 - PET_SIZE), 0, 636
+    mov     pet.resting, 1
+    mov     pet.standingOn, NOTEPAD
+    mov     ecx, IS_IDLE
+    call    startFilm
+    THINK_FOR 1
+    EXPECT  254, petState, IS_DUCKING
+    mov     gameState, PLAYING
+    THINK_FOR 1
+    EXPECT  255, petState, IS_CRAWLING
+    mov     pet.facingLeft, 0
+    mov     ecx, 1
+    call    walkPet
+    EXPECT  256, pet.x, 102
+    mov     gameState, NO_ROUND
+
+    ; 257: and it gets up there by itself.
+    WINDOW  0, NOTEPAD, 0, 37, 459, 650, 1
+    WINDOW  1, BROWSER, 463, 88, 1000, 650, 1
+    mov     surfaceCount, 2
+    PUT_AT  88
+    mov     pet.x, 700
+    EXPECTVISIT 257, NOTEPAD
+
     WINCALL ExitProcess, 0
+stoodStill:
+    WINCALL ExitProcess, 248
+neverHopped:
+    WINCALL ExitProcess, 262
 badSecond:
     WINCALL ExitProcess, 127
 notHigher:
@@ -1394,6 +1667,77 @@ oneMore:
     pop     rbx
     ret
 liveOn ENDP
+
+; ----------------------------------------------------------------------------
+; wander - live between rounds, one step at a time, the way updateWorld does it
+;
+; Inputs:  ecx = steps
+; Output:  pet, petState, statesSeen
+; Changes: rax, rcx, rdx, r8 to r11, flags, and what the brain remembers
+; ----------------------------------------------------------------------------
+wander PROC FRAME
+    push    rbx
+    .pushreg rbx
+    sub     rsp, 20h
+    .allocstack 20h
+    .endprolog
+    mov     ebx, ecx
+oneMore:
+    mov     ecx, 1
+    mov     edx, 1                      ; the list is always fresh here
+    call    movePet
+    mov     ecx, 1
+    call    think
+    mov     eax, petState
+    bts     statesSeen, eax
+    mov     eax, pet.x                  ; showActor would do this
+    mov     pet.shownX, eax
+    mov     eax, pet.y
+    sar     eax, PIXEL_SHIFT
+    mov     pet.shownY, eax
+    dec     ebx
+    jnz     oneMore
+    add     rsp, 20h
+    pop     rbx
+    ret
+wander ENDP
+
+; ----------------------------------------------------------------------------
+; visit - live until it stands on some window
+;
+; Inputs:  ecx = the window
+; Output:  eax = 1 if it got there, 0 if it touched the floor or took too long
+; Changes: rcx, rdx, r8 to r11, flags, pet, and what the brain remembers
+; ----------------------------------------------------------------------------
+visit PROC FRAME
+    push    rbx
+    .pushreg rbx
+    push    rsi
+    .pushreg rsi
+    sub     rsp, 28h
+    .allocstack 28h
+    .endprolog
+    mov     esi, ecx                    ; rsi = where it should go
+    mov     ebx, 4000                   ; ebx = steps left
+oneMore:
+    WANDER_FOR 1
+    cmp     pet.standingOn, rsi
+    je      there
+    cmp     pet.y, 636 * PIXEL
+    jge     failed
+    dec     ebx
+    jnz     oneMore
+failed:
+    xor     eax, eax
+    jmp     done
+there:
+    mov     eax, 1
+done:
+    add     rsp, 28h
+    pop     rsi
+    pop     rbx
+    ret
+visit ENDP
 
 ; ----------------------------------------------------------------------------
 ; deliver - take the pet to the snack, and then to the bin
