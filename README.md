@@ -11,13 +11,19 @@
 
 **A raccoon moves onto your desktop. Your open windows are the level. It wants the doughnut.**
 
-Written entirely in x64 assembly. It takes 76.5 KB: 7,183 bytes of pictures, 2,022 bytes of icon, 47,584 bytes of noises, and the rest is mischief.
+Written entirely in x64 assembly. It takes 79.0 KB: 8,279 bytes of pictures, 2,022 bytes of icon, 47,584 bytes of noises, and the rest is mischief.
 
 ## Click the raccoon
 
 | ![Click the raccoon, and it dreams of a doughnut. Click the doughnut, and a round begins](docs/play.gif) | ![A mouse strokes the raccoon. It sits down, closes its eyes, and there is a heart](docs/stroke.gif) |
 |:---:|:---:|
 | **Click it.** It dreams of a doughnut. **Click the dream**, and the night begins | **Stroke it.** It has earned that. Probably |
+
+## Pick it up
+
+![A hand lifts a raccoon onto the middle one of three windows. It walks along the top, hops to the window on the right, comes back, and climbs onto the left one, where it has to crawl](docs/carry.gif)
+
+Put it on a window, and it goes to see what is on the others. It hops over gaps, climbs up, climbs down, and crawls where the ceiling is low. It looks before it leaps. Mostly.
 
 ## Trash Night
 
@@ -54,7 +60,7 @@ Nights 5 to 7 are still being dreamed up. Bring a towel.
 |:---:|:---:|:---:|:---:|:---:|:---:|
 | Up to something | Smells sugar | Regrets | Meant to do that | Is a box owner | Off duty |
 
-After a round it tidies up, walks to a corner and naps. Between rounds it stands around being suspicious.
+After a round it tidies up, walks to a corner and naps. Between rounds it stands around being suspicious, unless you put it somewhere interesting.
 
 ## Noises
 
@@ -88,7 +94,7 @@ If PowerShell refuses, use `powershell -ExecutionPolicy Bypass -File .\build.ps1
 
 ## Raccoon school
 
-**Learned:** falling, standing on windows, loving boxes, stealing one doughnut, blinking, squeaking, bouncing, causing earthquakes, wearing hats, falling through holes.
+**Learned:** falling, standing on windows, loving boxes, stealing one doughnut, blinking, squeaking, bouncing, causing earthquakes, wearing hats, falling through holes, parkour.
 
 **Still to learn:** floods, gravity the other way round, meeting itself, being thrown, manners.
 
@@ -97,7 +103,7 @@ If PowerShell refuses, use `powershell -ExecutionPolicy Bypass -File .\build.ps1
 
 - [PLAN.md](PLAN.md): where this is going
 - [NOTES.md](NOTES.md): what each milestone taught, for people new to assembly
-- The code, one page per file: [main](docs/main.md), [clock](docs/clock.md), [physics](docs/physics.md), [world](docs/world.md), [brain](docs/brain.md), [box](docs/box.md), [game](docs/game.md), [nights](docs/nights.md), [portals](docs/portals.md), [touch](docs/touch.md), [stash](docs/stash.md), [sound](docs/sound.md), [window](docs/window.md), [sprites](docs/sprites.md), [tray](docs/tray.md), [win64](docs/win64.md)
+- The code, one page per file: [main](docs/main.md), [clock](docs/clock.md), [physics](docs/physics.md), [world](docs/world.md), [brain](docs/brain.md), [box](docs/box.md), [game](docs/game.md), [nights](docs/nights.md), [portals](docs/portals.md), [touch](docs/touch.md), [stroll](docs/stroll.md), [stash](docs/stash.md), [sound](docs/sound.md), [window](docs/window.md), [sprites](docs/sprites.md), [tray](docs/tray.md), [win64](docs/win64.md)
 - [docs/build.md](docs/build.md): how it is built, checked and sandboxed
 - [graphify-out/GRAPH_REPORT.md](graphify-out/GRAPH_REPORT.md): a generated map of the docs and scripts
 

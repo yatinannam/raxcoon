@@ -1,17 +1,17 @@
-# Graph Report - raxcoon  (2026-12-31)
+# Graph Report - raxcoon  (2027-01-01)
 
 ## Corpus Check
-- 26 files · ~42,576 words
+- 27 files · ~46,176 words
 - Verdict: corpus is large enough that graph structure adds value.
-- Unclassified: 21 file(s) not represented in the graph (top: .asm 17, (none) 2, .manifest 1)
+- Unclassified: 22 file(s) not represented in the graph (top: .asm 18, (none) 2, .manifest 1)
 
 ## Summary
-- 385 nodes · 773 edges · 36 communities (35 shown, 1 thin omitted)
+- 408 nodes · 833 edges · 38 communities (37 shown, 1 thin omitted)
 - Extraction: 100% EXTRACTED · 0% INFERRED · 0% AMBIGUOUS
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `474745a0`
+- Built from commit: `8cbfe71b`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -52,18 +52,20 @@
 - touch.asm
 - Milestone 6b: a raccoon you can touch
 - stash.asm
+- stroll.asm
+- Milestone 6c: a raccoon that goes places
 
 ## God Nodes (most connected - your core abstractions)
-1. `Assert()` - 26 edges
-2. `Wait-Briefly()` - 22 edges
-3. `Wait-Until()` - 22 edges
-4. `Get-PetRect()` - 22 edges
+1. `Assert()` - 29 edges
+2. `Wait-Briefly()` - 24 edges
+3. `Get-PetRect()` - 24 edges
+4. `Wait-Until()` - 23 edges
 5. `Test-Win()` - 21 edges
 6. `Test-Portals()` - 21 edges
 7. `Test-Nights()` - 20 edges
 8. `Test-Touch()` - 20 edges
-9. `Assert-CleanEnding()` - 18 edges
-10. `Get-RectOf()` - 16 edges
+9. `Test-Carry()` - 20 edges
+10. `Assert-CleanEnding()` - 18 edges
 
 ## Surprising Connections (you probably didn't know these)
 - None detected - all connections are within the same source files.
@@ -71,27 +73,27 @@
 ## Import Cycles
 - None detected.
 
-## Communities (36 total, 1 thin omitted)
+## Communities (38 total, 1 thin omitted)
 
 ### Community 0 - "build.md"
 Cohesion: 0.21
-Nodes (12): Click the raccoon, House rules, It gets stranger every night, Let it in, Moods, Noises, Raccoon school, Riches (+4 more)
+Nodes (13): Click the raccoon, House rules, It gets stranger every night, Let it in, Moods, Noises, Pick it up, Raccoon school (+5 more)
 
 ### Community 1 - "game.asm"
 Cohesion: 0.14
 Nodes (14): createGame, game.asm, holdSign, How a round goes, isNear, nextRandom, overHead, placeSnack (+6 more)
 
 ### Community 2 - "brain.asm"
-Cohesion: 0.40
-Nodes (5): brain.asm, startFilm, The films, The mind of a raccoon, think
+Cohesion: 0.33
+Nodes (6): brain.asm, isWalking, startFilm, The films, The mind of a raccoon, think
 
 ### Community 3 - "Building and sandboxing"
 Cohesion: 0.25
 Nodes (8): build.ps1, Building and sandboxing, How to listen without ears, Only DLLs from Windows, The permission check, The sandbox, The self-test, What the sandbox cannot tell us
 
 ### Community 4 - "physics.asm"
-Cohesion: 0.17
-Nodes (12): Actors, findFloor, Fixed point, floorChanged, followSurface, hopOnBox, keepOnScreen, physics.asm (+4 more)
+Cohesion: 0.15
+Nodes (13): Actors, findFloor, Fixed point, floorChanged, followSurface, hopOnBox, keepOnScreen, movePet (+5 more)
 
 ### Community 5 - "Raxcoon: a desktop raccoon in pure x64 assembly"
 Cohesion: 0.06
@@ -119,7 +121,7 @@ Nodes (31): defaults, name, runs-on, steps, strategy, timeout-minutes, run, jobs
 
 ### Community 11 - "smoke.ps1"
 Cohesion: 0.16
-Nodes (65): Assert(), Assert-Began(), Assert-CleanEnding(), Assert-IgnoresStrangers(), Assert-Recordings(), Assert-Steps(), Clear-Desktop(), Click-At() (+57 more)
+Nodes (68): Assert(), Assert-Began(), Assert-CleanEnding(), Assert-IgnoresStrangers(), Assert-Recordings(), Assert-Steps(), Clear-Desktop(), Click-At() (+60 more)
 
 ### Community 12 - "main.asm"
 Cohesion: 0.40
@@ -202,8 +204,8 @@ Cohesion: 0.29
 Nodes (7): closePortals, createPortals, openPortals, portalProc, portals.asm, updatePortals, Why it does not go straight back
 
 ### Community 33 - "touch.asm"
-Cohesion: 0.33
-Nodes (6): startDream, showDream and endDream, The dream is a snack, touch.asm, touchPet, updateTouch, What counts as stroking
+Cohesion: 0.22
+Nodes (9): A click, or the start of something bigger?, carryPet, startDream, showDream and endDream, takeAway, The dream is a snack, touch.asm, touchPet, updateTouch (+1 more)
 
 ### Community 34 - "Milestone 6b: a raccoon you can touch"
 Cohesion: 0.33
@@ -213,14 +215,22 @@ Nodes (6): Bugs, Milestone 6b: a raccoon you can touch, The price, What is new, 
 Cohesion: 0.50
 Nodes (4): createStash, hideStash, showStash, stash.asm
 
+### Community 36 - "stroll.asm"
+Cohesion: 0.29
+Nodes (7): endStroll, glide, Look before you leap, putDown, stroll.asm, strollPet, tryHop
+
+### Community 37 - "Milestone 6c: a raccoon that goes places"
+Cohesion: 0.33
+Nodes (6): Bugs, Milestone 6c: a raccoon that goes places, The price, What is new, Why, Your turn
+
 ## Knowledge Gaps
 - **1 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `Notes` connect `Notes` to `build.md`, `Milestone 0: a message box`, `Milestone 2: gravity`, `Notes`, `Milestone 1a: a window that stays`, `Milestone 1b: a see-through square`, `Milestone 1c: a way out`, `Milestone 3: standing on windows`, `Milestone 4: a rough round`, `Milestone 5: become a raccoon`, `Milestone 5b: make some noise`, `Notes`, `Milestone 6a: the first three nights`, `Milestone 6b: a raccoon you can touch`?**
-  _High betweenness centrality (0.338) - this node is a cross-community bridge._
+- **Why does `Notes` connect `Notes` to `build.md`, `Milestone 0: a message box`, `Milestone 2: gravity`, `Notes`, `Milestone 1a: a window that stays`, `Milestone 1b: a see-through square`, `Milestone 1c: a way out`, `Milestone 3: standing on windows`, `Milestone 4: a rough round`, `Milestone 5: become a raccoon`, `Milestone 5b: make some noise`, `Notes`, `Milestone 6a: the first three nights`, `Milestone 6b: a raccoon you can touch`, `Milestone 6c: a raccoon that goes places`?**
+  _High betweenness centrality (0.345) - this node is a cross-community bridge._
 - **Should `game.asm` be split into smaller, more focused modules?**
   _Cohesion score 0.14285714285714285 - nodes in this community are weakly interconnected._
 - **Should `Raxcoon: a desktop raccoon in pure x64 assembly` be split into smaller, more focused modules?**

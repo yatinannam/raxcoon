@@ -579,3 +579,44 @@ To play, you had to find a tiny icon behind a small arrow, right-click it, and c
 ### Your turn
 
 Look for `YOUR TURN` in `src/portals.asm`. Let the box fall through the holes, too.
+
+## Milestone 6c: a raccoon that goes places
+
+Code: [src/stroll.asm](src/stroll.asm), `touchPet` and `carryPet` in [src/touch.asm](src/touch.asm), `movePet` in [src/physics.asm](src/physics.asm), and the table in [src/brain.asm](src/brain.asm). Pages: [stroll](docs/stroll.md), [touch](docs/touch.md), [brain](docs/brain.md).
+
+### Why
+
+A question with a screenshot: three windows next to each other, like steps. Can I pick it up, put it there, and watch it walk over all of them? Everything it needed for that was there already, except for a hand and a reason to go.
+
+### What is new
+
+**Imagine it first.** Will a jump reach the next window? You can work that out with a formula. Then there are two descriptions of a jump, the formula and `physicsStep`, and one day they will disagree. So the raccoon makes a copy of itself, lets the copy jump, and looks where it lands. The copy uses the same code as the real one, so the answer is always right. That can be two hundred steps of physics in one go, but only at the end of a window.
+
+**Order matters.** The program usually takes one step at a time. After a hiccup it takes several at once: first all of them to the side, and then all of them down. That does not matter for walking. But a jump taken that way is not the jump the raccoon imagined. Now `movePet` goes to the side and down in turns.
+
+**Out of bits.** The brain keeps its facts in bits, and each line of its table had one byte for them. That is room for eight facts, and seven were taken. Now it has a word, which is two bytes, and room for sixteen. In the code, `al` became `ax` and `r8b` became `r8w`. It is the same register. Only the name says how much of it you mean.
+
+**`mov` leaves the flags alone.** `xor pacing, 1` switches between walking and resting, and says with a flag which one it is now. Then four `mov` instructions load the numbers for one or the other, and the jump between them still uses the flag from the `xor`. Most instructions would have spoiled it.
+
+**Click or drag?** They start in the same way, and only the mouse knows which one it will be. So the button alone does nothing yet, and 4 pixels make the difference.
+
+### Bugs
+
+**The low ceiling.** The left window in the screenshot was 37 pixels below the top of the screen, and the raccoon is 64 tall. With the old rule it would have fallen straight through the first window anybody tried. A raccoon without a head was not an answer, so now it can crawl. Nobody had asked for that. The picture had.
+
+**Names in capitals.** `PRESSED` is a number, and `pressed` was a label. The assembler does not care about capitals, so for it they were the same thing twice.
+
+**Do the checks check?** We broke the program in 36 ways, and the self-test caught 31. All five that got away were the fault of the checks. One let the raccoon leap to a window it should never have reached, and the check did not notice, because it looked only at the end, and by then the raccoon had come back. Now it watches the whole time, and all 36 are caught.
+
+### The price
+
+| | Before | Now |
+|---|---|---|
+| The whole program | 78,336 bytes | 80,896 bytes |
+| Without the recordings | 30,752 bytes | 33,312 bytes |
+
+2.5 KB, and 1.1 of them are four new drawings.
+
+### Your turn
+
+Look for `YOUR TURN` in `src/stroll.asm`. Let it change its mind now and then, and go back the way it came.

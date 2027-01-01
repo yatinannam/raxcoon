@@ -1,6 +1,6 @@
 # world.asm
 
-Source: [src/world.asm](../src/world.asm). Uses [win64.inc](win64.md), [physics.asm](physics.md), [box.asm](box.md), [portals.asm](portals.md), [stash.asm](stash.md) and [game.asm](game.md). Called by [physics.asm](physics.md) and [nights.asm](nights.md).
+Source: [src/world.asm](../src/world.asm). Uses [win64.inc](win64.md), [physics.asm](physics.md), [box.asm](box.md), [portals.asm](portals.md), [stash.asm](stash.md) and [game.asm](game.md). Called by [physics.asm](physics.md), [nights.asm](nights.md) and [stroll.asm](stroll.md).
 
 Finds the windows a raccoon can stand on. It asks Windows where they are and what kind they are. It never asks what they are called or what they show, and it never moves them.
 
@@ -13,7 +13,8 @@ What ends up where:
 | Window | In the list | Stand on it |
 |---|---|---|
 | Ordinary window | Yes | Yes |
-| Maximised, or too close to the top of the screen | Yes | No |
+| Less than 64 pixels below the top of the screen | Yes | Yes, but it has to [crawl](brain.md) |
+| Maximised, or less than 34 pixels below the top | Yes | No |
 | Menu, tooltip or taskbar | Yes | No |
 | Hidden, minimised, or on another virtual desktop | No | No |
 | Click-through overlay | No | No |

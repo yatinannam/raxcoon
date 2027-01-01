@@ -38,7 +38,7 @@ A program is made of itself and the DLLs it asks for. Windows looks for those ne
 
 ## The sandbox
 
-Every push to `main` starts 26 new Windows virtual machines at GitHub, one for each check and build. Each one runs the self-test first. Each machine is deleted afterwards.
+Every push to `main` starts 28 new Windows virtual machines at GitHub, one for each check and build. Each one runs the self-test first. Each machine is deleted afterwards.
 
 **Behaviour.** With an ordinary window underneath, it checks that the pet:
 
@@ -76,6 +76,8 @@ It also takes every recording out of the `.exe` and lets Windows unpack it. And 
 
 **Touch.** It opens a window with a text in it, as if someone were writing. The raccoon must land, and dream of a doughnut for 10 seconds. A mouse that only passes by must not please it. One that strokes it must, and when the mouse lies still, that must end. A right click must open the menu, and when the menu closes, the next letters typed must end up in the text. A click must start a dream, a click on the dream must start a round, and neither may take focus. During the round, the raccoon must ignore all of this.
 
+**Carry.** It picks the raccoon up with the mouse. The raccoon must hang exactly where the mouse is, stay on the screen in every corner, and fall when let go. Then it opens three windows next to each other, like steps, and drops the raccoon on the middle one. Within 100 seconds the raccoon must have been on all three and back, without touching the floor, moving a window, taking focus or screaming. The left window leaves no room to stand up, so it must crawl there. It must wait for a mouse on its fur, and until its dream has been clicked. During a round, nobody may pick it up.
+
 **Tray.** With real clicks on the real taskbar, it checks that:
 
 - the icon is the face of the raccoon, in the folder and near the clock
@@ -91,7 +93,7 @@ It also takes every recording out of the `.exe` and lets Windows unpack it. And 
 
 ### How to listen without ears
 
-These machines have no loudspeakers. So Poses, Win, Lose, Nights, Portals, Touch, Tray and Stays use a second raccoon, made of the same parts, that is allowed to load a DLL from its own folder. There it finds a stand-in for `winmm.dll`, the part of Windows that plays sounds. The stand-in comes from [tests/ears.asm](../tests/ears.asm), and it writes down what it was asked to play, and when. The other checks use the real raccoon and the real `winmm.dll`.
+These machines have no loudspeakers. So Poses, Win, Lose, Nights, Portals, Touch, Carry, Tray and Stays use a second raccoon, made of the same parts, that is allowed to load a DLL from its own folder. There it finds a stand-in for `winmm.dll`, the part of Windows that plays sounds. The stand-in comes from [tests/ears.asm](../tests/ears.asm), and it writes down what it was asked to play, and when. The other checks use the real raccoon and the real `winmm.dll`.
 
 All except Frozen also save a picture of what they saw. Open the run in the Actions tab and download one of the `desktop` files. Win also saves the three home-made sounds, and checks that headphones are kept awake during the round and left alone afterwards.
 

@@ -1,6 +1,6 @@
 # physics.asm
 
-Source: [src/physics.asm](../src/physics.asm). Uses [win64.inc](win64.md), [clock.asm](clock.md), [world.asm](world.md), [box.asm](box.md), [brain.asm](brain.md), [game.asm](game.md), [nights.asm](nights.md), [portals.asm](portals.md), [touch.asm](touch.md), [stash.asm](stash.md) and [window.asm](window.md). Called by [main.asm](main.md).
+Source: [src/physics.asm](../src/physics.asm). Uses [win64.inc](win64.md), [clock.asm](clock.md), [world.asm](world.md), [box.asm](box.md), [brain.asm](brain.md), [game.asm](game.md), [nights.asm](nights.md), [portals.asm](portals.md), [touch.asm](touch.md), [stroll.asm](stroll.md), [stash.asm](stash.md) and [window.asm](window.md). Called by [main.asm](main.md) and [stroll.asm](stroll.md).
 
 Gravity, landing, and riding on windows.
 
@@ -94,6 +94,14 @@ Called when Windows says that a setting or the screen changed. The taskbar may h
 - **Calls:** `findEntry`, `lookAt` and `isCovered` in [world.asm](world.md), `followSurface`, `physicsStep`, `bounce` in [nights.asm](nights.md)
 
 Lets one actor ride or fall. If the raccoon lands, `bounce` may send it straight up again. Its window follows later, when `updateWorld` calls `showActor`.
+
+## movePet
+
+- **Inputs:** `ecx` = steps to take, `edx` = 1 if the list of windows is fresh
+- **Output:** the raccoon
+- **Calls:** `walkPet` in [game.asm](game.md), `updateActor`, `carryPet` in [touch.asm](touch.md)
+
+Moves the raccoon to the side and down, in turns. After a hiccup there are several steps to take at once. All of them to the side first, and then all of them down, would make a different hop from the one the raccoon [imagined](stroll.md#look-before-you-leap).
 
 ## updateWorld
 

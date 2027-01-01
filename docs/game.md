@@ -1,6 +1,6 @@
 # game.asm
 
-Source: [src/game.asm](../src/game.asm). Uses [win64.inc](win64.md), [physics.asm](physics.md), [box.asm](box.md), [nights.asm](nights.md), [window.asm](window.md), [sprites.asm](sprites.md), [brain.asm](brain.md), [sound.asm](sound.md), [touch.asm](touch.md), [portals.asm](portals.md), [stash.asm](stash.md) and [clock.asm](clock.md). Called by [main.asm](main.md), [tray.asm](tray.md), [touch.asm](touch.md), [portals.asm](portals.md) and [physics.asm](physics.md).
+Source: [src/game.asm](../src/game.asm). Uses [win64.inc](win64.md), [physics.asm](physics.md), [box.asm](box.md), [nights.asm](nights.md), [window.asm](window.md), [sprites.asm](sprites.md), [brain.asm](brain.md), [sound.asm](sound.md), [touch.asm](touch.md), [stroll.asm](stroll.md), [portals.asm](portals.md), [stash.asm](stash.md) and [clock.asm](clock.md). Called by [main.asm](main.md), [stroll.asm](stroll.md), [tray.asm](tray.md), [touch.asm](touch.md), [portals.asm](portals.md) and [physics.asm](physics.md).
 
 Trash Night: one raccoon, some snacks, one bin, 60 seconds.
 
@@ -76,13 +76,15 @@ Stirs a number with itself, three times. The method is called xorshift. It is no
 
 - **Inputs:** `ecx` = steps to take
 - **Output:** the raccoon
-- **Calls:** `powerUnderfoot` in [nights.asm](nights.md), `keepOnScreen` in [physics.asm](physics.md), `moveToward` in [box.asm](box.md), `showStash` in [stash.asm](stash.md)
+- **Calls:** `strollPet` in [stroll.asm](stroll.md), `isWalking` in [brain.asm](brain.md), `powerUnderfoot` in [nights.asm](nights.md), `keepOnScreen` in [physics.asm](physics.md), `moveToward` in [box.asm](box.md), `showStash` in [stash.asm](stash.md)
 
 Moves the raccoon sideways, if [the brain](brain.md) says it is walking, and keeps track of its patience with the box. While you hold the box, its patience does not run out. It does not check for edges. [physics.asm](physics.md) notices when there is nothing left to stand on.
 
 `flight` remembers how fast it moves to the side in the air. Usually that is 0, and it falls straight down. After a trampoline or a conveyor belt it is not.
 
 After a round, `homeward` is 1. Then the raccoon walks to the nearer side of the screen, and `walkPet` tells [the brain](brain.md) that almost two quiet minutes have passed. So it falls asleep a second later.
+
+Between rounds, [stroll.asm](stroll.md) decides where it goes.
 
 ## updateGame
 
