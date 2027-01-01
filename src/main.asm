@@ -10,11 +10,14 @@ EXTERN startClock:PROC
 EXTERN startPhysics:PROC                ; in physics.asm
 EXTERN updateWorld:PROC
 EXTERN createBox:PROC                   ; in box.asm
+EXTERN createFlood:PROC                 ; in flood.asm
 EXTERN createGame:PROC                  ; in game.asm
 EXTERN makeSounds:PROC                  ; in sound.asm
 EXTERN openSounds:PROC
 EXTERN createPortals:PROC               ; in portals.asm
+EXTERN loadGame:PROC                    ; in save.asm
 EXTERN createStash:PROC                 ; in stash.asm
+EXTERN showStash:PROC
 EXTERN createCanvas:PROC                ; in window.asm
 EXTERN createPet:PROC
 EXTERN createTray:PROC                  ; in tray.asm
@@ -89,12 +92,14 @@ start PROC FRAME
     call    startPhysics
     test    eax, eax
     jz      failed
+    call    loadGame                    ; before anybody gets painted, for the hat
     call    createCanvas
     test    rax, rax
     jz      failed
     ; A new window goes in front of the older ones. The raccoon has to come after
     ; the portals, or they would hide it. And the bin has to come after the
-    ; raccoon, or a big furry head would hide the countdown.
+    ; raccoon, or a big furry head would hide the countdown. And the water comes last,
+    ; because everybody gets wet.
     call    createBox
     test    rax, rax
     jz      failed
@@ -110,6 +115,10 @@ start PROC FRAME
     call    createGame
     test    rax, rax
     jz      failed
+    call    createFlood
+    test    rax, rax
+    jz      failed
+    call    showStash                   ; what it has won the last time, if anything
     call    resetClock
 
 mainLoop:

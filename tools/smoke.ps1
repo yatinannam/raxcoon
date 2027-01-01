@@ -28,6 +28,13 @@
                    fourth with nothing but the two holes. The same again
     Touch          waits for its first dream of a doughnut, strokes it, opens
                    the menu on it, and clicks the dream to play. The same again
+    Flood          begins in the fifth night, thanks to a save file made by hand.
+                   Watches the water, clicks through it, sees the raccoon swim and
+                   lose a wet doughnut, and wins by fishing it out with a window.
+                   The same again
+    Save           wins a round, ends the program the hard way, and starts it
+                   again. It must remember everything, write only one file, and
+                   ignore a broken one. The same again
     Carry          picks the raccoon up, puts it on the middle one of three
                    windows that stand like steps, and watches it visit the other
                    two. The left one leaves no room to stand up. The same again
@@ -42,7 +49,7 @@
 #>
 param(
     [Parameter(Mandatory)][string]$Exe,
-    [Parameter(Mandatory)][ValidateSet('Behaviour', 'Gravity', 'Windows', 'Box', 'Poses', 'Win', 'Lose', 'Nights', 'Portals', 'Touch', 'Carry', 'Tray', 'Stays', 'Frozen')][string]$Check,
+    [Parameter(Mandatory)][ValidateSet('Behaviour', 'Gravity', 'Windows', 'Box', 'Poses', 'Win', 'Lose', 'Nights', 'Portals', 'Flood', 'Save', 'Touch', 'Carry', 'Tray', 'Stays', 'Frozen')][string]$Check,
     [string]$Screenshot,
     [switch]$OnThisPc
 )
@@ -419,7 +426,7 @@ function Start-Pet($Path) {
 
 # The numbers in src\pet.inc.
 $recordings = @{ 3 = 'nap'; 4 = 'fall'; 5 = 'box'; 7 = 'hop'; 8 = 'grab'; 9 = 'yay'; 10 = 'aww'; 11 = 'play' }
-$homeMade = @{ 1 = 'step1'; 2 = 'step2'; 6 = 'land' }
+$homeMade = @{ 1 = 'step1'; 2 = 'step2'; 6 = 'land'; 12 = 'splash' }
 
 # These machines have no loudspeakers. So build.ps1 -Test makes another raccoon,
 # with a winmm.dll that writes down what it should play. See tests\ears.asm.
@@ -505,6 +512,7 @@ function Get-Snack { [Native]::FindWindow('RaxcoonSnack', [NullString]::Value) }
 function Get-Bin { [Native]::FindWindow('RaxcoonBin', [NullString]::Value) }
 
 function Get-Stash { [Native]::FindWindow('RaxcoonStash', [NullString]::Value) }
+function Get-Sea { [Native]::FindWindow('RaxcoonSea', [NullString]::Value) }
 function Get-Portal($Number) { [Native]::FindWindow("RaxcoonPortal$Number", [NullString]::Value) }
 
 function Get-RectOf($Window) {
@@ -580,7 +588,7 @@ function Get-ExpectedLook($Name) {
 
 # How many rows lower than usual its head is in some drawings. src\brain.asm knows
 # this too, in pixels of the screen. Written down twice on purpose.
-$headRows = @{ walk1 = -1; walk2 = -1; sit = 3; happy1 = 3; happy2 = 3; land = 8; sleep1 = 13; sleep2 = 13; crawl1 = 13; crawl2 = 13 }
+$headRows = @{ walk1 = -1; walk2 = -1; sit = 3; happy1 = 3; happy2 = 3; land = 8; sleep1 = 13; sleep2 = 13; crawl1 = 13; crawl2 = 13; swim1 = 2; swim2 = 3 }
 
 # The letters of a drawing, all 1024 of them in one text.
 function Read-Drawing($Name) {
@@ -590,8 +598,9 @@ function Read-Drawing($Name) {
 }
 
 # Every drawing of the raccoon, for Look and Film above. With a hat on its head, if
-# you name one.
-function Get-Drawings($Hat) {
+# you name one. Those of a swimming raccoon only if you ask, and then only what is
+# above the waves, because the water changes the colours of the rest.
+function Get-Drawings($Hat, [switch]$Afloat) {
     $folder = Join-Path (Split-Path $PSScriptRoot) 'sprites'
     $colours = New-Object 'System.Collections.Generic.Dictionary[char,int]'
     $colours.Add('.', 0)
@@ -599,7 +608,9 @@ function Get-Drawings($Hat) {
         $colours.Add($line[0], [Convert]::ToInt32('ff' + $line.Substring(2, 6), 16))
     }
     if ($Hat) { $felt = Read-Drawing $Hat }
-    foreach ($name in 'idle', 'blink', 'glance', 'walk1', 'walk2', 'fall1', 'fall2', 'land', 'sit', 'sleep1', 'sleep2', 'happy1', 'happy2', 'held1', 'held2', 'crawl1', 'crawl2') {
+    $names = 'idle', 'blink', 'glance', 'walk1', 'walk2', 'fall1', 'fall2', 'land', 'sit', 'sleep1', 'sleep2', 'happy1', 'happy2', 'held1', 'held2', 'crawl1', 'crawl2'
+    if ($Afloat) { $names += 'swim1', 'swim2' }
+    foreach ($name in $names) {
         $letters = Read-Drawing $name
         if ($Hat) {
             for ($at = 0; $at -lt 1024; $at++) {
@@ -607,6 +618,7 @@ function Get-Drawings($Hat) {
                 if ($felt[$at] -ne '.' -and $to -ge 0 -and $to -lt 1024) { $letters[$to] = $felt[$at] }
             }
         }
+        if ($name -like 'swim?') { for ($at = 12 * 32; $at -lt 1024; $at++) { $letters[$at] = [char]'.' } }
         $drawing = New-Object Native+Drawing
         $drawing.Name = $name
         $drawing.Hat = $Hat
@@ -1597,7 +1609,7 @@ function Test-Portals($Path) {
         Wait-Briefly 200
         Assert (-not [Native]::IsWindowVisible((Get-Portal 1)) -and -not [Native]::IsWindowVisible((Get-Portal 2))) 'The night is over, but there is still a hole in the desktop.'
         Assert-CleanEnding 'hatWizard' 'pile3'
-        Start-Night 1
+        Start-Night 5
         Assert (-not $process.HasExited) "It ended with code $($process.ExitCode)."
         Write-Host "Passed  $Path"
     }
@@ -1607,6 +1619,279 @@ function Test-Portals($Path) {
     }
     finally {
         [Native]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+        if (-not $process.HasExited) { $process.Kill() }
+    }
+}
+
+# ---- What it remembers ----
+
+$saveFile = Join-Path $env:LOCALAPPDATA 'Raxcoon.save'
+
+# The same 24 bytes as in src\save.asm. Written down twice on purpose. The night is
+# the next one to play, and counts from 0. The hat is the night it was won in.
+function New-Save($Night, $Hat, $Stashed, $Stars) {
+    $bytes = [Text.Encoding]::ASCII.GetBytes('Rax1')
+    foreach ($number in $Night, $Hat, $Stashed) { $bytes += [BitConverter]::GetBytes([int]$number) }
+    [byte[]]($bytes + $Stars + @(0) * (8 - $Stars.Count))
+}
+function Read-Save { [BitConverter]::ToString([IO.File]::ReadAllBytes($saveFile)) }
+
+# What the first line of the menu says.
+function Read-Title {
+    Open-Menu ([Native]::FindWindow('RaxcoonTray', [NullString]::Value))
+    [Native]::MenuText(0)
+    [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
+    Wait-Until { -not (Test-MenuOpen) } 3 'Escape did not close the menu.'
+}
+
+function Test-Save($Path) {
+    $drawings = @(Get-Drawings 'hatParty')
+    $bare = @(Get-Drawings)
+    Assert (-not (Test-Path $saveFile)) 'Test setup failed: there is a save file already.'
+    $files = @(Get-ChildItem $env:LOCALAPPDATA, $env:APPDATA, $env:USERPROFILE, (Split-Path $Path) -File -Force).FullName
+    $process = Start-Round $Path
+    $locked = $null
+    try {
+        Assert (-not (Test-Path $saveFile)) 'It wrote a save file, but there is nothing to remember yet.'
+        $clock = [Diagnostics.Stopwatch]::StartNew()
+        Get-Doughnut
+        Wait-Until { (Read-Sign) -eq 'YAY' } 1 'One doughnut is in the bin, but the sign does not say YAY.'
+        $seconds = $clock.Elapsed.TotalSeconds
+        # Pull the plug. There is no time to say goodbye.
+        $process.Kill()
+        $process.WaitForExit()
+        $stars = if ($seconds -le 39) { 3 } elseif ($seconds -le 49) { 2 } else { 1 }
+        $expected = [BitConverter]::ToString((New-Save 1 1 1 @($stars)))
+        Assert (Test-Path $saveFile) 'The night is won, but there is no save file.'
+        Assert ((Read-Save) -eq $expected) "The save file says $(Read-Save), expected $expected."
+        # The listening copy writes down what it hears. That is not the raccoon.
+        $new = @(Get-ChildItem $env:LOCALAPPDATA, $env:APPDATA, $env:USERPROFILE, (Split-Path $Path) -File -Force | Where-Object { $_.FullName -notin $files -and $_.Name -ne 'heard.bin' -and $_.Name -notlike 'NTUSER*' }).FullName
+        Assert (($new -join ' ') -eq $saveFile) "It wrote these files: $($new -join ', ')."
+        Write-Host "Saves   24 bytes into $(Split-Path $saveFile -Leaf) as soon as a night is over, and writes nothing else"
+
+        $process = Start-Pet $Path
+        Wait-Until { (Get-PetRect).Bottom -eq (Get-Floor) } 5 'It did not land on the taskbar.'
+        Wait-Until { [Native]::Look((Get-Pet), $drawings).Name -eq 'idle' } 3 'It forgot its party hat.'
+        Assert (Test-Look (Get-Stash) 'pile1') 'It forgot its doughnut.'
+        if ($Screenshot) { $null = Save-Desktop $Screenshot }
+        Start-Night 2
+        Write-Host 'Recalls the hat, the doughnut and the night, even after we ended the program the hard way'
+
+        # Leaving in the middle of a night changes nothing.
+        $process.Kill()
+        $process.WaitForExit()
+        Assert ((Read-Save) -eq $expected) "It wrote this in the middle of a night: $(Read-Save)."
+
+        # The stars of a night that is won already belong in the menu.
+        [IO.File]::WriteAllBytes($saveFile, (New-Save 0 2 4 @(2, 1)))
+        $process = Start-Pet $Path
+        Wait-Until { (Get-PetRect).Bottom -eq (Get-Floor) } 5 'It did not land on the taskbar.'
+        $title = Read-Title
+        Assert ($title -eq 'Play night 1: one doughnut (2 of 3 stars)') "The menu says: $title."
+        Write-Host "Brags   in the menu: $title"
+        $process.Kill()
+        $process.WaitForExit()
+
+        # Three files that are no good: too short, from somebody else, and impossible.
+        # And one that we cannot even open. It must start afresh, and not touch them.
+        $good = New-Save 2 2 4 @(3, 3)
+        $strange = New-Save 2 2 4 @(3, 3); $strange[0] = 77
+        foreach ($bytes in $good[0..22], $strange, (New-Save 99 2 4 @(3, 3)), $good) {
+            [IO.File]::WriteAllBytes($saveFile, [byte[]]$bytes)
+            $before = Read-Save
+            if ($bytes -eq $good) { $locked = [IO.File]::Open($saveFile, 'Open', 'ReadWrite', 'None') }
+            $process = Start-Pet $Path
+            Wait-Until { (Get-PetRect).Bottom -eq (Get-Floor) } 5 'It did not land on the taskbar.'
+            Wait-Until { [Native]::Look((Get-Pet), $bare).Name -eq 'idle' } 3 "It wears a hat from a save file that is no good: $before."
+            Assert (-not [Native]::IsWindowVisible((Get-Stash))) "It has a stash from a save file that is no good: $before."
+            $title = Read-Title
+            Assert ($title -eq 'Play night 1: one doughnut') "The save file is no good, but the menu says: $title."
+            $process.Kill()
+            $process.WaitForExit()
+            if ($locked) { $locked.Close(); $locked = $null }
+            Assert ((Read-Save) -eq $before) 'It changed the file before any night was over.'
+        }
+        Write-Host 'Forgets everything when the file is broken, strange or locked, and starts afresh'
+        Write-Host "Passed  $Path"
+    }
+    catch {
+        if ($Screenshot) { $null = Save-Desktop $Screenshot }
+        throw
+    }
+    finally {
+        [Native]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+        if ($locked) { $locked.Close() }
+        if (-not $process.HasExited) { $process.Kill() }
+    }
+}
+
+# ---- The flood ----
+
+# Where the surface is. The window of the sea begins 8 pixels above it, for the waves.
+function Get-WaterLine { (Get-RectOf (Get-Sea)).Top + 8 }
+
+# Lifts a window up through the raccoon, until it stands on it. That is how it gets
+# out of the water.
+function Lift-Out($Form) {
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    while (-not (Test-On $Form)) {
+        Assert ($clock.Elapsed.TotalSeconds -lt 8) 'We lifted a window through the raccoon for 8 seconds, and it did not climb on.'
+        $pet = Get-PetRect
+        $Form.SetBounds($pet.Left + 32 - 250, $pet.Bottom + 20, 500, 120)
+        Wait-Briefly 50
+        for ($i = 0; $i -lt 8; $i++) { $Form.Top -= 10; Start-Sleep -Milliseconds 16 }
+        Wait-Briefly 50
+    }
+}
+
+# Carries it to some place on that window, no faster than a hand.
+function Carry-On($Form, $Left, $Top) {
+    for ($i = 0; $i -lt 200; $i++) {
+        $pet = Get-PetRect
+        $x = $Left - $pet.Left; $y = $Top - $pet.Top
+        if ([Math]::Abs($x) -lt 20 -and [Math]::Abs($y) -lt 20) { return }
+        $Form.Location = New-Object System.Drawing.Point ($Form.Left + [Math]::Max(-30, [Math]::Min(30, $x))), ($Form.Top + [Math]::Max(-30, [Math]::Min(30, $y)))
+        Start-Sleep -Milliseconds 20
+    }
+    throw "It fell off the window on the way to $Left,$Top."
+}
+
+# Lifts it out, and up to the doughnut.
+function Fetch-Doughnut($Form) {
+    foreach ($try in 1, 2, 3) {
+        try {
+            Lift-Out $Form
+            $snack = Get-RectOf (Get-Snack)
+            Carry-On $Form $snack.Left $snack.Top
+            Wait-Until { $now = Get-RectOf (Get-Snack); $now.Left -ne $snack.Left -or $now.Top -ne $snack.Top } 1 'It is at the doughnut, but does not take it.'
+            return
+        }
+        catch { if ($try -eq 3) { throw }; Write-Host "Again   $_" }
+    }
+}
+
+function Test-Flood($Path) {
+    [IO.File]::WriteAllBytes($saveFile, (New-Save 4 4 10 @(3, 3, 2, 1)))
+    Clear-Desktop
+    $floor = Get-Floor
+    $area = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+    $drawings = @(Get-Drawings 'hatWizard' -Afloat)
+    $process = Start-Pet $Path
+    $lift = $null
+    # A white window for the water to stand in front of. It has no edge to stand on.
+    $form = New-StandIn 120 0 420 ($floor + 40)
+    $script:clicksBelow = 0
+    $form.Add_MouseDown({ $script:clicksBelow++ })
+    try {
+        Show-Icon
+        Wait-Until { (Get-PetRect).Bottom -eq $floor } 5 'It did not land on the taskbar.'
+        Start-Night 5
+        $clock = [Diagnostics.Stopwatch]::StartNew()
+        Assert (-not [Native]::IsWindowVisible((Get-Sea))) 'It is wet from the start.'
+        Wait-Until { [Native]::IsWindowVisible((Get-Sea)) } 6 'No water comes.'
+        $dry = [Math]::Round($clock.Elapsed.TotalSeconds, 1)
+        Assert ($dry -ge 2 -and $dry -le 4) "The water came after $dry seconds, expected 3."
+
+        Wait-Briefly 1000
+        $busy = [Native]::Busy($process.Handle); $from = Get-WaterLine; $clock.Restart()
+        Wait-Briefly 4000
+        $seconds = $clock.Elapsed.TotalSeconds
+        $rise = ($from - (Get-WaterLine)) / $seconds
+        $percent = [Math]::Round(([Native]::Busy($process.Handle) - $busy) / $seconds / 10, 2)
+        $expected = ($area.Bottom - $area.Top) * 8 * 60 / 65536
+        Assert ([Math]::Abs($rise - $expected) -le 1) "The water rises $([Math]::Round($rise, 1)) pixels per second, expected $([Math]::Round($expected, 1))."
+        $sea = Get-RectOf (Get-Sea)
+        Assert ($sea.Left -eq $area.Left -and $sea.Right -eq $area.Right -and $sea.Bottom -eq $floor) "The water goes from $($sea.Left) to $($sea.Right), and down to $($sea.Bottom). The taskbar should stay dry, and nothing else."
+        Write-Host "Water   after $dry seconds, from side to side, rising $([Math]::Round($rise, 1)) pixels per second"
+        Write-Host "Cost    $percent percent of one processor core during the flood"
+        Assert ($percent -le 10) 'Too busy for a little water.'
+
+        # Look and click through it, at a place where nothing else is.
+        $y = $floor - 10
+        $x = 150..500 | Where-Object { [Native]::At($_, $y) -eq $form.Handle -and [Native]::At($_ + 40, $y) -eq $form.Handle -and [Native]::At($_ - 20, $y) -eq $form.Handle } | Select-Object -First 1
+        Assert $x "A click does not get through the water. At the bottom we hit window $([Native]::At(300, $y))."
+        $image = Save-Desktop
+        $blue = @(0..39 | Where-Object { $dot = $image.GetPixel($x + $_, $y); [Math]::Abs($dot.R - 148) + [Math]::Abs($dot.G - 181) + [Math]::Abs($dot.B - 214) -le 6 }).Count
+        Assert ($blue -ge 25) "White under water should look blue, but only $blue of 40 dots do. The first is $($image.GetPixel($x, $y).Name)."
+        Click-At ($x + 20) $y
+        Assert ($script:clicksBelow -eq 1) 'A click did not reach the window under the water.'
+        Write-Host 'Clear   we can see and click through the water'
+
+        # ---- Swimming ----
+
+        Wait-Until { [Native]::Look((Get-Pet), $drawings).Name -like 'swim?' } 15 'The water is deep, but the raccoon does not swim.'
+        if ($Screenshot) { $null = Save-Desktop $Screenshot }
+        Assert ('splash' -in @(Get-Heard $Path).Name) 'It fell into the water without a splash.'
+        foreach ($try in 1..8) {
+            $from = Get-PetRect; $clock.Restart()
+            Wait-Briefly 500
+            $to = Get-PetRect; $speed = [Math]::Abs($to.Left - $from.Left) / $clock.Elapsed.TotalSeconds
+            $deep = $to.Bottom - (Get-WaterLine)
+            if ([Math]::Abs($speed - 60) -le 6 -and [Math]::Abs($deep - 32) -le 2) { break }
+            Assert ($try -lt 8) "It should swim 60 pixels per second with its feet 32 pixels deep, but it makes $([Math]::Round($speed)), $deep pixels deep."
+        }
+        Write-Host "Swims   $([Math]::Round($speed)) pixels per second, up to its chin in the water"
+        $form.Close()
+
+        # The box floats, and we can take hold of it under water.
+        Wait-Until { [Native]::IsWindowVisible((Get-Box)) -and [Math]::Abs((Get-BoxRect).Bottom - (Get-WaterLine) - 20) -le 2 } 12 'There is no box that floats.'
+        Assert (Push-Box 8) 'It did not get out of the water and onto the box.'
+        [Native]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+        foreach ($thing in 'Raxcoon', 'RaxcoonSnack', 'RaxcoonBin', 'RaxcoonBox') {
+            $window = [Native]::FindWindow($thing, [NullString]::Value)
+            Assert ($window -ne [IntPtr]::Zero) "Test setup failed: there is no $thing."
+            Assert ([Native]::InFront((Get-Sea), $window)) "$thing does not get wet. It is in front of the water."
+        }
+        Write-Host 'Floats  the box does, and it carries the raccoon'
+
+        # ---- A wet doughnut, and then five dry ones ----
+
+        $lift = New-StandIn 300 ($floor - 20) 500 120
+        Fetch-Doughnut $lift
+        $lift.Hide()
+        Wait-Until { [Native]::Look((Get-Pet), $drawings).Name -like 'swim?' } 4 'We took the window away, but it did not fall into the water.'
+        Wait-Until { Test-Delivered } 2 'It swims, but it still has the doughnut.'
+        Assert ((Get-RectOf (Get-Snack)).Top -lt ($area.Top + $area.Bottom) / 2) 'There is no new doughnut in the upper half.'
+        $lift.Show()
+        for ($i = 1; $i -le 5; $i++) {
+            foreach ($try in 1, 2, 3) {
+                try {
+                    Fetch-Doughnut $lift
+                    $bin = Get-RectOf (Get-Bin)
+                    Assert ([Math]::Abs($bin.Bottom - (Get-WaterLine) - 4) -le 2) "The bin should float, but it stands $($bin.Bottom - (Get-WaterLine)) pixels deep."
+                    Carry-On $lift $bin.Left $bin.Top
+                    Wait-Until { Test-Delivered } 1 'The raccoon is at the bin, but keeps the doughnut.'
+                    break
+                }
+                catch { if ($try -eq 3) { throw }; Write-Host "Again   $_" }
+            }
+            $sign = if ($i -lt 5) { "$i/5" } else { 'YAY' }
+            Wait-Until { (Read-Sign) -eq $sign } 1 "Doughnut number $i is in the bin, but the sign says $(Read-Sign) and not $sign."
+            if ($Screenshot -and $i -eq 3) { $null = Save-Desktop ($Screenshot -replace '\.png$', '-fishing.png') }
+        }
+        $over = [Diagnostics.Stopwatch]::StartNew()
+        Write-Host 'Won     the fifth night with a window for a boat. The wet doughnut did not count'
+        $lift.Close()
+        Wait-Until { -not [Native]::IsWindowVisible((Get-Sea)) } 3 'The water does not go away.'
+        $seconds = [Math]::Round($over.Elapsed.TotalSeconds, 1)
+        Wait-Until { (Get-PetRect).Bottom -eq $floor } 1 'The water is gone, but the raccoon is not on the floor.'
+        Write-Host "Drains  within $seconds seconds"
+        Assert-CleanEnding 'hatCaptain' 'pile3' $over
+        $title = Read-Title
+        Assert ($title -eq 'Play night 1: one doughnut (3 of 3 stars)') "After the last night comes the first, but the menu says: $title."
+        $saved = [IO.File]::ReadAllBytes($saveFile)
+        Assert ($saved[4] -eq 0 -and $saved[8] -eq 5 -and $saved[12] -eq 15 -and $saved[20] -in 1, 2, 3) "It should have saved the last night, but the file says $(Read-Save)."
+        Assert (-not $process.HasExited) "It ended with code $($process.ExitCode)."
+        Write-Host "Passed  $Path"
+    }
+    catch {
+        if ($Screenshot) { $null = Save-Desktop $Screenshot }
+        throw
+    }
+    finally {
+        [Native]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+        $form.Close()
+        if ($lift) { $lift.Close() }
         if (-not $process.HasExited) { $process.Kill() }
     }
 }
@@ -2067,6 +2352,8 @@ try {
         'Lose' { Test-Lose $copy }
         'Nights' { Test-Nights $copy }
         'Portals' { Test-Portals $copy }
+        'Flood' { Test-Flood $copy }
+        'Save' { Test-Save $copy }
         'Touch' { Test-Touch $copy }
         'Carry' { Test-Carry $copy }
         'Tray' { Test-Tray $copy }

@@ -10,6 +10,12 @@ MAX_RIDE        EQU 100                 ; pull a window away faster, and it fall
 ANY_DISTANCE    EQU 100000              ; pixels. Further than any screen is wide
 WALK_SPEED      EQU 2                   ; pixels per step
 CRAWL_SIZE      EQU 17 * 2              ; how high it is when it crawls
+NIGHT_ROOM      EQU 8                   ; nights that fit into the save file
+
+; How many pixels of a thing are under water when it floats.
+PET_SINKS       EQU PET_SIZE / 2        ; up to its chin
+BOX_SINKS       EQU 20
+BIN_SINKS       EQU 4                   ; it must stay within reach
 
 ; What gameState can be.
 NO_ROUND        EQU 0
@@ -20,6 +26,7 @@ ROUND_OVER      EQU 2                   ; the sign shows how it went
 SOGGY           EQU 1                   ; boxes fall apart under a raccoon
 POWERS          EQU 2                   ; windows do things
 PORTALS         EQU 4                   ; there are two holes in the desktop
+FLOOD           EQU 8                   ; somebody left the tap on
 
 ; What a window can do then.
 TRAMPOLINE      EQU 1                   ; small ones throw the raccoon back up
@@ -39,6 +46,7 @@ IS_HELD         EQU 7                   ; it hangs from your hand
 IS_HOPPING      EQU 8                   ; from one window to the next
 IS_CRAWLING     EQU 9                   ; walking, with no room to stand up
 IS_DUCKING      EQU 10                  ; and not even walking
+IS_SWIMMING     EQU 11                  ; the water is too deep to stand in
 
 ; What petHeld can be, apart from 0. See touch.asm.
 PRESSED         EQU 1                   ; the button is down. It may be just a click
@@ -53,8 +61,8 @@ SLASH           EQU 14
 
 STROKE_ENOUGH   EQU 100                 ; pixels of stroking until it is pleased
 
-; What it can sound like. The tunes come last. See sound.asm. The recordings have
-; the same numbers in raxcoon.rc.
+; What it can sound like. GRAB to PLAY are tunes. See sound.asm. The recordings
+; have the same numbers in raxcoon.rc.
 SOUND_STEP1     EQU 1
 SOUND_STEP2     EQU 2
 SOUND_NAP       EQU 3
@@ -66,6 +74,8 @@ SOUND_GRAB      EQU 8
 SOUND_YAY       EQU 9
 SOUND_AWW       EQU 10
 SOUND_PLAY      EQU 11
+SOUND_SPLASH    EQU 12
+SOUNDS          EQU 13                  ; how many there are, with the silence
 
 ; One picture of a film. See brain.asm.
 SHOT STRUCT
@@ -97,7 +107,7 @@ ACTOR STRUCT
     facingLeft      DWORD ?             ; 1 to draw it mirrored
     shownFacing     DWORD ?             ; how it is drawn now
     topDrop         DWORD ?             ; how many rows lower the one on top goes
-    spare           DWORD ?             ; so that a second one starts at 8, 16, 24...
+    sinks           DWORD ?             ; how much of it is under water, afloat
 ACTOR ENDS
 
 ; A window as the raccoon sees it: where it is, and whether to stand on it.

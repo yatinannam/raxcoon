@@ -2,8 +2,8 @@
 ; sound.asm - what the raccoon sounds like
 ;
 ; Eight sounds are recordings, stored in the .exe by raxcoon.rc. The other
-; three, two footsteps and a flop, are made here with a little arithmetic when
-; the program starts.
+; four, two footsteps, a flop and a splash, are made here with a little arithmetic
+; when the program starts.
 ;
 ; Every sound has its own connection to the loudspeakers, opened once and kept.
 ; So sounds can overlap, and they start at once.
@@ -16,7 +16,6 @@ EXTERN boxHeld:DWORD                    ; in box.asm
 EXTERN gameState:DWORD                  ; in game.asm
 EXTERN __ImageBase:BYTE                 ; our first byte, see brain.asm
 
-SOUNDS          EQU SOUND_PLAY + 1      ; how many there are, with the silence
 AWAKE_STEPS     EQU 10 * 60             ; how long to keep headphones awake
 
 ; A sound is a long list of numbers, called samples. Each one says how far the
@@ -30,6 +29,7 @@ WAVE_SIZE       EQU WAVE_HEADER + HOME_SAMPLES * 2
 STEP1_AT        EQU WAVE_HEADER / 2
 STEP2_AT        EQU STEP1_AT + WAVE_SIZE / 2
 FLOP_AT         EQU STEP2_AT + WAVE_SIZE / 2
+SPLASH_AT       EQU FLOP_AT + WAVE_SIZE / 2
 
 ; The table below says how fast things change per second. Times this, that is
 ; per sample, in 65536ths. The exact number would be 65536 / 22050 = 2.97.
@@ -91,6 +91,12 @@ swings          SWING <STEP1_AT, 1900, 230, 120, 40 * PER_SECOND, 3300, 70 * PER
                 SWING <FLOP_AT + 1500, 440, 1760, 2500, 20 * PER_SECOND, 28, -110 * PER_SECOND, 0, 0>
                 SWING <0, 770, 0, 2500, 20 * PER_SECOND, 0, 0, 0, 0>
                 SWING <0, 1400, 0, 1200, 12 * PER_SECOND, 0, 28 * PER_SECOND, 0, 0>
+                ; A raccoon meets the water. Bubbles do the rest: each of them rings
+                ; like a small bell, higher and higher while it comes up.
+                SWING <SPLASH_AT, 4300, 150, 70, 40 * PER_SECOND, 4200, 26 * PER_SECOND, 9000, 20000>
+                SWING <SPLASH_AT + 500, 2400, 380, 900, 14 * PER_SECOND, 3400, 38 * PER_SECOND, 0, 0>
+                SWING <SPLASH_AT + 1700, 2200, 560, 1350, 18 * PER_SECOND, 2400, 42 * PER_SECOND, 0, 0>
+                SWING <SPLASH_AT + 2700, 1690, 760, 1700, 18 * PER_SECOND, 1500, 50 * PER_SECOND, 0, 0>
                 SWING <>
 
 ; Every home-made sound needs this in front, or Windows does not know what the
@@ -124,17 +130,19 @@ waves           DD IMAGEREL silentWave  ; 0 is silence. See wakeUp
                 DD 0                    ; SOUND_YAY
                 DD 0                    ; SOUND_AWW
                 DD 0                    ; SOUND_PLAY
-.ERRNZ ($ - waves) - (SOUND_PLAY + 1) * 4
+                DD IMAGEREL splashWave  ; SOUND_SPLASH
+.ERRNZ ($ - waves) - SOUNDS * 4
 
 .data?
 
-PUBLIC awakeLeft, flopWave, otherStepWave, soundOff, stepWave
+PUBLIC awakeLeft, flopWave, otherStepWave, soundOff, splashWave, stepWave
 
 ALIGN 8
 ; These must stay together, because the table above counts from the first.
 stepWave        BYTE WAVE_SIZE DUP (?)
 otherStepWave   BYTE WAVE_SIZE DUP (?)
 flopWave        BYTE WAVE_SIZE DUP (?)
+splashWave      BYTE WAVE_SIZE DUP (?)
 silentWave      BYTE WAVE_SIZE DUP (?)
 .ERRNZ WAVE_SIZE AND 3                  ; or ALIGN would be needed in between
 
@@ -168,7 +176,7 @@ ENDM
 ; little bit of across. That goes round, without any sines or square roots.
 ;
 ; Inputs:  none
-; Output:  stepWave, otherStepWave, flopWave
+; Output:  stepWave, otherStepWave, flopWave, splashWave
 ; Changes: rax, rcx, rdx, r8 to r11, flags
 ; ----------------------------------------------------------------------------
 makeSounds PROC FRAME
@@ -185,7 +193,7 @@ makeSounds PROC FRAME
     .endprolog
 
     lea     rdi, stepWave
-    mov     edx, 4                      ; the silence is a sound, too
+    mov     edx, 5                      ; the silence is a sound, too
 nextHeader:
     lea     rsi, waveHeader
     mov     ecx, WAVE_HEADER / 4
@@ -532,7 +540,8 @@ keepAwake ENDP
 ; playSound - start a sound, and do not wait for it
 ;
 ; Sounds may overlap, with two exceptions. Two tunes at once are a mess, so a
-; new tune ends the old one. And a raccoon that has landed stops squeaking.
+; new tune ends the old one. And a raccoon that has landed, on the floor or in the
+; water, stops squeaking.
 ;
 ; Inputs:  ecx = one of the sounds in pet.inc, or 0 for none
 ; Output:  none
@@ -564,13 +573,18 @@ connected:
     call    wakeUp
 
     cmp     ebx, SOUND_LAND
+    je      hasLanded
+    cmp     ebx, SOUND_SPLASH
     jne     stillFalling
+hasLanded:
     mov     ecx, SOUND_FALL
     call    stopSound
 stillFalling:
-    mov     esi, SOUND_GRAB             ; the tunes have the highest numbers
+    mov     esi, SOUND_GRAB             ; the tunes go from here to SOUND_PLAY
     cmp     ebx, esi
     jb      noTune
+    cmp     ebx, SOUND_PLAY
+    ja      noTune
 nextTune:
     mov     ecx, esi
     call    stopSound

@@ -4,18 +4,23 @@
 
 AppendMenuA                 # add a line to our menu
 CheckMenuItem               # the check mark next to Sound in our menu
+CloseHandle                 # done with the save file
 CreateCompatibleDC          # a drawing surface in memory, not the screen
 CreateDIBSection            # the pixels of our picture
+CreateFileW                 # open the save file, the only file we ever touch. See save.asm
 CreateMutexA                # notice when another copy is already running
 CreatePopupMenu             # the menu of our icon near the clock
 CreateThread                # runs the watchdog separately from everything else
 CreateWaitableTimerExW      # the timer that wakes us for the next step
 CreateWindowExA             # open our window
 DefWindowProcA              # let Windows handle the messages we do not care about
+DeleteDC                    # give back the drawing surface of the sea after a flood
+DeleteObject                # and the picture on it, which is large
 DispatchMessageA            # pass a message to our window procedure
 DwmGetWindowAttribute       # where the visible part of a window is
 EnumWindows                 # find the windows to stand on
 ExitProcess                 # quit
+ExpandEnvironmentStringsW   # find out where the save file belongs on this PC
 FindResourceA               # find a recording inside our own .exe
 GetCursorPos                # open the menu at the mouse, and drag our own things with it
 GetForegroundWindow         # who had the keyboard before our menu, to give it back
@@ -35,6 +40,7 @@ PostMessageA                # only to ourselves, after the menu closes
 PostQuitMessage             # tell our message loop to stop
 QueryPerformanceCounter     # read the stopwatch
 QueryPerformanceFrequency   # find out how fast the stopwatch counts
+ReadFile                    # the 24 bytes in the save file
 RegisterClassExA            # describe our window to Windows before opening it
 RegisterWindowMessageA      # hear about it when the taskbar restarts
 ReleaseCapture              # the player let go of our raccoon, box or hole
@@ -53,3 +59,4 @@ waveOutOpen                 # connect to the loudspeakers or headphones
 waveOutPrepareHeader        # show Windows a sound that we will play later
 waveOutReset                # stop a sound
 waveOutWrite                # play one of our own sounds
+WriteFile                   # the same 24 bytes, when a night is over

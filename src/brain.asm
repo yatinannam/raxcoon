@@ -11,6 +11,7 @@ INCLUDE pet.inc
 
 EXTERN box:ACTOR                        ; in box.asm
 EXTERN boxHeld:DWORD
+EXTERN seaDepth:DWORD                   ; in flood.asm
 EXTERN boredLeft:DWORD                  ; in game.asm
 EXTERN gameState:DWORD
 EXTERN homeward:DWORD
@@ -31,6 +32,8 @@ EXTERN spriteLand:BYTE
 EXTERN spriteSit:BYTE
 EXTERN spriteSleep1:BYTE
 EXTERN spriteSleep2:BYTE
+EXTERN spriteSwim1:BYTE
+EXTERN spriteSwim2:BYTE
 EXTERN spriteWalk1:BYTE
 EXTERN spriteWalk2:BYTE
 EXTERN playSound:PROC                   ; in sound.asm
@@ -52,6 +55,7 @@ STROKED_ENOUGH  EQU 64                  ; somebody is being very nice to it
 IN_HAND         EQU 128                 ; somebody has picked it up
 HOPPING_NOW     EQU 256                 ; it is in the air, and it meant to be
 LOW_CEILING     EQU 512                 ; standing up, it would bump its head
+AFLOAT          EQU 1024                ; there is no floor within reach of its feet
 
 ANY             EQU 0FFFFh              ; any state at all
 
@@ -71,6 +75,7 @@ rules           RULE <ANY, IN_HAND, 0, IS_HELD>
                 RULE <ANY, HOPPING_NOW, LOW_CEILING, IS_HOPPING>
                 RULE <ANY, HOPPING_NOW, 0, IS_CRAWLING>
                 RULE <ANY, IN_AIR, 0, IS_FALLING>
+                RULE <ANY, AFLOAT, 0, IS_SWIMMING>
                 RULE <1 SHL IS_FALLING + 1 SHL IS_HELD, 0, 0, IS_LANDING>
                 RULE <1 SHL IS_LANDING, 0, FILM_OVER, IS_LANDING>
                 RULE <ANY, STROKED_ENOUGH, ERRAND + LOW_CEILING, IS_PLEASED>
@@ -159,6 +164,12 @@ crawlingFilm    SHOT <IMAGEREL spriteCrawl1, 10, 26, SOUND_STEP1>
 duckingFilm     SHOT <IMAGEREL spriteCrawl1, 60, 26, 0>
                 SHOT <IMAGEREL duckingFilm, 0, 0, 0>
 
+; One splash, and then it paddles.
+swimmingFilm    SHOT <IMAGEREL spriteSwim1, 12, 4, SOUND_SPLASH>
+paddling        SHOT <IMAGEREL spriteSwim2, 12, 6, 0>
+                SHOT <IMAGEREL spriteSwim1, 12, 4, 0>
+                SHOT <IMAGEREL paddling, 0, 0, 0>
+
 ; Which film belongs to which state, in the order of the numbers in pet.inc.
 films           DD IMAGEREL idleFilm
                 DD IMAGEREL walkingFilm
@@ -171,6 +182,7 @@ films           DD IMAGEREL idleFilm
                 DD IMAGEREL hoppingFilm
                 DD IMAGEREL crawlingFilm
                 DD IMAGEREL duckingFilm
+                DD IMAGEREL swimmingFilm
 
 .data?
 
@@ -271,9 +283,16 @@ lookAround:
     jne     hasFooting
     or      r8d, IN_AIR
     cmp     hopping, 0
-    je      hasFooting
+    je      notAfloat
     or      r8d, HOPPING_NOW
+    jmp     notAfloat
 hasFooting:
+    cmp     pet.standingOn, 0
+    jne     notAfloat
+    cmp     seaDepth, PET_SINKS SHL PIXEL_SHIFT
+    jle     notAfloat                   ; it can still stand
+    or      r8d, AFLOAT
+notAfloat:
     cmp     petHeld, CARRIED
     jne     notInHand
     or      r8d, IN_HAND

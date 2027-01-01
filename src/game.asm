@@ -20,6 +20,8 @@ EXTERN isWalking:PROC
 EXTERN petState:DWORD
 EXTERN quietTime:DWORD
 EXTERN now:QWORD                        ; in clock.asm
+EXTERN floorUnder:PROC                  ; in flood.asm
+EXTERN openFlood:PROC
 EXTERN night:DWORD                      ; in nights.asm
 EXTERN nextNight:PROC
 EXTERN nightRules:DWORD
@@ -33,6 +35,7 @@ EXTERN pet:ACTOR
 EXTERN screenInfo:MONITORINFO
 EXTERN closePortals:PROC                ; in portals.asm
 EXTERN openPortals:PROC
+EXTERN saveGame:PROC                    ; in save.asm
 EXTERN spriteBin:BYTE                   ; in sprites.asm
 EXTERN spriteSnack:BYTE
 EXTERN spriteStars1:BYTE
@@ -49,6 +52,7 @@ EXTERN startDream:PROC
 EXTERN takeAway:PROC
 EXTERN createActor:PROC                 ; in window.asm
 EXTERN showActor:PROC
+EXTERN __ImageBase:BYTE                 ; our first byte, see brain.asm
 
 ; Everything here is counted in steps, 60 to a second. These numbers decide
 ; whether the game is fun, so expect them to change.
@@ -60,6 +64,7 @@ SIT_STEPS       EQU 2 * 60              ; how long a raccoon sits on a box
 BORED_STEPS     EQU 3 * 60              ; before it wants a box again by itself
 MESSAGE_STEPS   EQU 90                  ; how long the sign says anything else
 BELT_SPEED      EQU 4                   ; on top of that, on a wide window
+SWIM_SPEED      EQU 1                   ; pixels per step. Raccoons can, but slowly
 NAP_SOON        EQU 60                  ; steps it looks around before it naps
 REACH           EQU 40                  ; pixels. Closer than this is touching
 BIN_MARGIN      EQU 32                  ; from the bin to the side of the screen
@@ -74,6 +79,10 @@ binName         DB "RaxcoonBin", 0
 ; What the sign can say: how many letters, then their numbers in the font.
 yayText         DB 3, LETTER_Y, LETTER_A, LETTER_Y
 awwText         DB 3, LETTER_A, LETTER_W, LETTER_W
+
+; One, two and three stars, counted from the start of the program. See brain.asm.
+ALIGN 4
+starPictures    DD IMAGEREL spriteStars1, IMAGEREL spriteStars2, IMAGEREL spriteStars3
 
 .data?
 
@@ -113,6 +122,7 @@ createGame PROC FRAME
     WINCALL createActor, ADDR snack, ADDR snackName, ADDR propProc, ADDR spriteSnack
     test    rax, rax
     jz      done
+    mov     bin.sinks, BIN_SINKS
     WINCALL createActor, ADDR bin, ADDR binName, ADDR propProc, ADDR spriteBin
 done:
     add     rsp, 28h
@@ -146,6 +156,7 @@ startRound PROC FRAME
     mov     homeward, eax               ; whatever it had planned, it can wait
     call    takeAway                    ; no hands on the players, please
     call    startNight
+    call    openFlood                   ; a dry floor, at least to begin with
     call    endDream                    ; this is real now
     call    hideStash
     call    seedRandom
@@ -329,6 +340,10 @@ maybeWalk:
     je      move                        ; in the air it only keeps going
     call    isWalking
     imul    r9d, eax, WALK_SPEED        ; 0 while landing, or getting over it
+    cmp     petState, IS_SWIMMING
+    jne     onFoot
+    mov     r9d, SWIM_SPEED
+onFoot:
     call    powerUnderfoot
     mov     ecx, r9d                    ; ecx = pixels per step
     cmp     ecx, 0
@@ -407,6 +422,8 @@ walkPet ENDP
 ; ----------------------------------------------------------------------------
 ; updateGame - count down, and see who has the snack, and who has won
 ;
+; Call this after think, which knows whether the raccoon is swimming.
+;
 ; Inputs:  ecx = steps taken
 ; Output:  none
 ; Changes: rax, rcx, rdx, r8 to r11, xmm0 to xmm5, flags, and the data above
@@ -418,10 +435,10 @@ updateGame PROC FRAME
 
     cmp     gameState, NO_ROUND
     je      done
-    mov     eax, floorY                 ; the taskbar may have moved
-    mov     bin.y, eax
     sub     stepsLeft, ecx
     sub     messageLeft, ecx
+    WINCALL floorUnder, ADDR bin        ; the taskbar may have moved, or the water
+    mov     bin.y, eax
     cmp     gameState, ROUND_OVER
     je      showResult
 
@@ -429,6 +446,15 @@ updateGame PROC FRAME
     jle     lost
     call    showSeconds
 
+    ; Swimming takes all four paws. And a wet doughnut falls apart, so there has to
+    ; be another one.
+    cmp     petState, IS_SWIMMING
+    jne     dry
+    cmp     hasSnack, 0
+    je      show
+    call    placeSnack
+    jmp     show
+dry:
     cmp     hasSnack, 0
     jne     carrying
     WINCALL isNear, ADDR pet, ADDR snack
@@ -446,6 +472,15 @@ carrying:
 
     ; In the bin it goes. Is that enough for tonight?
     inc     stashed
+
+    ; YOUR TURN
+    ; In the fifth night, pull the plug a little with every doughnut.
+    ;   1. seaDepth is in flood.asm. Add EXTERN seaDepth:DWORD at the top.
+    ;   2. Compare seaDepth with 40 * 65536, which is 40 pixels of water. If it is
+    ;      less, jump to a new label just after this comment.
+    ;   3. If not, take that away from seaDepth. "sub" can do this in one line.
+    ; Is that too easy now? Then look for RISING in flood.asm, and make it worse.
+
     mov     eax, snacksDone
     inc     eax
     mov     snacksDone, eax
@@ -466,13 +501,17 @@ show:
     jmp     done
 
 won:
-    lea     rax, spriteStars1
-    lea     rcx, spriteStars2
-    lea     rdx, spriteStars3
-    cmp     stepsLeft, TWO_STARS
-    cmovge  rax, rcx
+    ; A comparison leaves a 1 in the "carry" flag if the first number is smaller, and
+    ; sbb takes that away, too. So each of these is one star less.
+    mov     ecx, 3
     cmp     stepsLeft, THREE_STARS
-    cmovge  rax, rdx
+    sbb     ecx, 0
+    cmp     stepsLeft, TWO_STARS
+    sbb     ecx, 0                      ; ecx = the stars
+    lea     rdx, starPictures
+    mov     eax, [rdx + rcx * 4 - 4]
+    lea     rdx, __ImageBase
+    add     rax, rdx
     mov     starsWon, rax
     call    nextNight
     lea     rax, yayText
@@ -494,6 +533,7 @@ roundOver:
     WINCALL ShowWindow, snack.window, SW_HIDE
     call    foldBox
     call    closePortals
+    call    saveGame                    ; won or lost, the doughnuts count
 showResult:
     ; First the YAY, and then how well that went.
     cmp     messageLeft, 0
@@ -639,6 +679,8 @@ propProc PROC FRAME
     .endprolog
     cmp     edx, WM_DESTROY
     je      destroyed
+    cmp     edx, WM_MOUSEACTIVATE
+    je      stayBehind
     cmp     edx, WM_LBUTTONUP
     jne     notForUs
     cmp     rcx, snack.window
@@ -651,6 +693,10 @@ propProc PROC FRAME
     ret
 notForUs:
     WINCALL DefWindowProcA
+    add     rsp, 28h
+    ret
+stayBehind:
+    mov     eax, MA_NOACTIVATE          ; behind the water. See petProc
     add     rsp, 28h
     ret
 destroyed:

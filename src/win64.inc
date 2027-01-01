@@ -73,6 +73,15 @@ TIMER_ALL_ACCESS    EQU 1F0003h
 ; ---- Screens ---------------------------------------------------------------
 MONITOR_DEFAULTTOPRIMARY EQU 1          ; the main screen
 
+; ---- Files -----------------------------------------------------------------
+GENERIC_READ        EQU 80000000h
+GENERIC_WRITE       EQU 40000000h
+FILE_SHARE_READ     EQU 1               ; others may read it meanwhile
+OPEN_EXISTING       EQU 3               ; only if it is there
+OPEN_ALWAYS         EQU 4               ; and create it if it is not
+FILE_ATTRIBUTE_NORMAL EQU 80h
+INVALID_HANDLE_VALUE EQU -1             ; what we get if that failed. Not 0
+
 ; ---- Errors ----------------------------------------------------------------
 ERROR_ALREADY_EXISTS EQU 183
 
@@ -195,6 +204,8 @@ EXTERN CreateThread:PROC
 EXTERN CreateWaitableTimerExW:PROC
 EXTERN CreateWindowExA:PROC
 EXTERN DefWindowProcA:PROC
+EXTERN DeleteDC:PROC
+EXTERN DeleteObject:PROC
 EXTERN DispatchMessageA:PROC
 EXTERN DwmGetWindowAttribute:PROC
 EXTERN EnumWindows:PROC
@@ -218,6 +229,11 @@ EXTERN PeekMessageA:PROC
 ; calls that address the handle of the program.
 EXTERN __ImageBase:BYTE
 ; Like EXTERN, but the self-test may bring its own.
+EXTERNDEF CloseHandle:PROC
+EXTERNDEF CreateFileW:PROC
+EXTERNDEF ExpandEnvironmentStringsW:PROC
+EXTERNDEF ReadFile:PROC
+EXTERNDEF WriteFile:PROC
 EXTERNDEF waveOutClose:PROC
 EXTERNDEF waveOutOpen:PROC
 EXTERNDEF waveOutPrepareHeader:PROC

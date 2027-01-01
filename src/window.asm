@@ -24,6 +24,8 @@ pictureInfo     BITMAPINFOHEADER <SIZEOF BITMAPINFOHEADER, PET_SIZE, -PET_SIZE, 
 pictureSize     DD PET_SIZE, PET_SIZE   ; width, height
 pictureStart    DD 0, 0                 ; copy from the top left corner
 
+PUBLIC blending
+
 ; Four single bytes: how to combine, nothing, overall strength, use alpha.
 blending        DB AC_SRC_OVER, 0, 255, AC_SRC_ALPHA
 
@@ -104,6 +106,8 @@ createPet PROC FRAME
     WINCALL createActor, ADDR pet, ADDR petName, ADDR petProc, ADDR spriteIdle
     test    rax, rax
     jz      done
+
+    mov     pet.sinks, PET_SINKS
 
     ; An ordinary "show" would pull the keyboard away from whatever the user
     ; is typing in. This one does not.

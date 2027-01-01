@@ -38,9 +38,16 @@ EXTERN startRound:PROC
 EXTERN updateGame:PROC
 EXTERN walkPet:PROC
 EXTERN yayText:BYTE
-EXTERN feelShaking:PROC                 ; in nights.asm
+EXTERN openFlood:PROC                   ; in flood.asm
+EXTERN seaDepth:DWORD
+EXTERN seaPixels:QWORD
+EXTERN updateFlood:PROC
+EXTERN bestStars:BYTE                   ; in nights.asm
+EXTERN feelShaking:PROC
 EXTERN feelWindows:PROC
+EXTERN hatWon:DWORD
 EXTERN night:DWORD
+EXTERN nightTitle:PROC
 EXTERN snackDrop:DWORD
 EXTERN floorY:DWORD                     ; in physics.asm
 EXTERN followSurface:PROC
@@ -53,12 +60,16 @@ EXTERN portalHeld:QWORD                ; in portals.asm
 EXTERN portalProc:PROC
 EXTERN portalPair:ACTOR
 EXTERN updatePortals:PROC
+EXTERN loadGame:PROC                    ; in save.asm
+EXTERN saveGame:PROC
 EXTERN clearPicture:PROC                ; in sprites.asm
 EXTERN drawSprite:PROC
 EXTERN palette:DWORD
 EXTERN spriteBlink:BYTE
 EXTERN spriteDream:BYTE
+EXTERN spriteHatCaptain:BYTE
 EXTERN spriteHatParty:BYTE
+EXTERN spriteHatRain:BYTE
 EXTERN spritePile1:BYTE
 EXTERN spritePile2:BYTE
 EXTERN spritePile3:BYTE
@@ -74,6 +85,7 @@ EXTERN openSounds:PROC
 EXTERN otherStepWave:BYTE
 EXTERN playSound:PROC
 EXTERN soundOff:DWORD
+EXTERN splashWave:BYTE
 EXTERN stepWave:BYTE
 EXTERN switchSound:PROC
 EXTERN showStash:PROC                   ; in stash.asm
@@ -177,6 +189,29 @@ PUT_AT MACRO feet
     call    putDown
 ENDM
 
+; Let this many steps pass, for the water only.
+SOAK_FOR MACRO count
+    mov     ecx, count
+    call    soak
+ENDM
+
+; Put the raccoon into the water, with its feet at 482. The screen is 700 high, and
+; 250 of that are water.
+SWIM MACRO
+    PLACE   418, 0, 636
+    mov     seaDepth, 250 * PIXEL
+    mov     pet.resting, 1
+ENDM
+
+; Put a file on our disk: 24 good bytes.
+INSERT_DISK MACRO
+    lea     rsi, goodSave
+    lea     rdi, diskFile
+    mov     ecx, 24
+    rep movsb
+    mov     diskSize, 24
+ENDM
+
 ; End the program with this number if the sign on the bin does not say this: how
 ; many letters, then their numbers in the font.
 EXPECTSIGN MACRO number, count, first, second, third
@@ -200,6 +235,27 @@ ENDM
 ; empty ones in between: 63 times 16, and 14 more.
 testSprite      DB 10h, 63 DUP (0Fh), 0Dh, 20h
 
+; What the save file should look like when the first night has been won with three
+; stars, by a raccoon that had four doughnuts before. The night counts from 0.
+ALIGN 4
+firstSave       DB "Rax1"
+                DD 1, 1, 5
+                DB 3, 7 DUP (0)
+
+; One with night 4 ahead, the hat of night 2, and 12 doughnuts.
+goodSave        DB "Rax1"
+                DD 3, 2, 12
+                DB 3, 1, 2, 5 DUP (0)
+
+; What can be wrong with it: which byte, and what it says.
+badSaves        DB 0, "X"               ; it is not ours at all
+                DB 4, 5                 ; there is no night 6
+                DB 8, 6                 ; and so it has no hat
+                DB 15, 80h              ; less than no doughnuts
+                DB 16, 4                ; four stars out of three
+                DB 23, 0FFh
+BAD_SAVES       EQU ($ - badSaves) / 2
+
 .data?
 
 beforePicture   DWORD ?                 ; this must not be touched
@@ -217,6 +273,16 @@ broken          DWORD ?                 ; how many more times to fail
 
 statesSeen      DWORD ?                 ; what wander has seen it do, one bit each
 
+; Our own disk, at the end of this file, too. There is room for one small file.
+ALIGN 8
+diskFile        BYTE 64 DUP (?)
+diskSize        DWORD ?                 ; bytes in it, or 0 if there is no file
+diskBroken      DWORD ?                 ; 1 if nothing can be opened
+folderSize      DWORD ?                 ; letters in the name of the user's folder
+filesOpened     DWORD ?                 ; how many ever
+filesOpen       DWORD ?                 ; and how many right now
+filesWritten    DWORD ?
+
 .code
 
 start PROC FRAME
@@ -226,6 +292,7 @@ start PROC FRAME
 
     mov     screenInfo.workRight, 1000
     mov     screenInfo.workBottom, 700
+    mov     folderSize, 40
     call    makeSounds                  ; before anything else, as in main.asm
     call    openSounds
 
@@ -657,6 +724,8 @@ nextPicture:
     EXPECT  84, eax, 1
     WINCALL isProper, ADDR flopWave
     EXPECT  85, eax, 1
+    WINCALL isProper, ADDR splashWave
+    EXPECT  263, eax, 1
 
     ; 86 to 88: it squeaks when it has fallen for 14 steps, not before, and only
     ; once.
@@ -807,7 +876,7 @@ stillHeld:
     mov     broken, 1
     mov     ecx, SOUND_GRAB
     call    playSound
-    EXPECT  108, connections, 2 * (SOUND_PLAY + 1)
+    EXPECT  108, connections, 2 * SOUNDS
     EXPECT  109, heardCount, 1
 
     ; 110 and 111: if that does not help either, it gives up on this sound, and
@@ -819,7 +888,7 @@ stillHeld:
     call    playSound
     mov     ecx, SOUND_GRAB
     call    playSound
-    EXPECT  110, connections, 3 * (SOUND_PLAY + 1)
+    EXPECT  110, connections, 3 * SOUNDS
     EXPECT  111, heardCount, 1
 
     ; ---- When it is over, it is over ----
@@ -1278,7 +1347,7 @@ stillHeld:
     EXPECT  201, portalHeld, 0
 
     ; 202 to 204: when the round is over, so are the holes, even in your hand.
-    ; After the last night comes the first.
+    ; And there is one more night.
     WINCALL portalProc, portalPair.window, WM_LBUTTONDOWN, 0, 0
     call    deliver
     call    deliver
@@ -1289,7 +1358,7 @@ stillHeld:
     or      eax, portalPair[SIZEOF ACTOR].here
     or      eax, dword ptr portalHeld
     EXPECT  203, eax, 0
-    EXPECT  204, night, 0
+    EXPECT  204, night, 4
 
     ; ---- The stash ----
 
@@ -1597,7 +1666,323 @@ notYetHopping:
     mov     pet.x, 700
     EXPECTVISIT 257, NOTEPAD
 
+    ; ---- The flood ----
+
+    ; 264: most nights are dry.
+    call    endStroll
+    mov     homeward, 0
+    mov     pet.sinks, PET_SINKS
+    mov     box.sinks, BOX_SINKS
+    mov     bin.sinks, BIN_SINKS
+    mov     floorY, 636 * PIXEL
+    mov     night, 3
+    call    startRound
+    SOAK_FOR 600
+    EXPECT  264, seaDepth, 0
+
+    ; 265 and 266: in the fifth, the water comes after three seconds. In each step
+    ; it rises by 8 of 65536 parts of the screen, which is 700 pixels high.
+    mov     night, 4
+    call    startRound
+    SOAK_FOR 180
+    EXPECT  265, seaDepth, 0
+    SOAK_FOR 600
+    EXPECT  266, seaDepth, 600 * 8 * 700
+
+    ; 267: it stops where its picture ends, at half of the screen.
+    SOAK_FOR 5000
+    EXPECT  267, seaDepth, (700 / 2 - 8) * PIXEL
+
+    ; 268 to 272: the picture has see-through air, foam on the waves, light below
+    ; that, and water down to the last pixel. It is one wave wider than the screen.
+    mov     rbx, seaPixels
+    EXPECT  268, <dword ptr [rbx]>, 0
+    EXPECT  269, <dword ptr [rbx + 20 * 4]>, 0E6D2DEE6h
+    EXPECT  270, <dword ptr [rbx + 6 * 1064 * 4]>, 0E6D2DEE6h
+    EXPECT  271, <dword ptr [rbx + 8 * 1064 * 4]>, 0B463869Bh
+    EXPECT  272, <dword ptr [rbx + (350 * 1064 - 1) * 4]>, 8C214263h
+
+    ; 273 and 274: who falls into the water floats, the raccoon up to its chin.
+    mov     surfaceCount, 0
+    mov     seaDepth, 100 * PIXEL
+    PLACE   0, 0, 636
+    call    fallUntilResting
+    EXPECT  273, pet.y, (636 - 100 + 32) * PIXEL
+    mov     box.here, 1
+    mov     box.standingOn, 0
+    mov     box.y, 0
+    mov     box.speed, 0
+    mov     box.resting, 0
+    call    dropAllTheWay
+    EXPECT  274, box.y, (636 - 100 + 20) * PIXEL
+    EXPECT  338, heard, SOUND_SPLASH
+
+    ; 275 and 276: and goes up with it.
+    add     seaDepth, PIXEL
+    WINCALL updateActor, ADDR pet, 1, 1
+    EXPECT  275, pet.y, (636 - 101 + 32) * PIXEL
+    call    dropAllTheWay
+    EXPECT  276, box.y, (636 - 101 + 20) * PIXEL
+
+    ; 277: where it can stand, it stands.
+    mov     seaDepth, 32 * PIXEL
+    PLACE   0, 0, 636
+    call    fallUntilResting
+    WINCALL updateActor, ADDR pet, 1, 1
+    EXPECT  277, pet.y, 636 * PIXEL
+
+    ; 278 to 280: a window above the water is as good as ever. When the water has
+    ; reached its belly, it swims.
+    WINDOW  0, NOTEPAD, 0, 500, 1000, 650, 1
+    mov     surfaceCount, 1
+    mov     seaDepth, 100 * PIXEL
+    PLACE   300, 0, 636
+    call    fallUntilResting
+    WINCALL updateActor, ADDR pet, 1, 1
+    EXPECT  278, pet.standingOn, NOTEPAD
+    mov     seaDepth, 250 * PIXEL
+    WINCALL updateActor, ADDR pet, 1, 1
+    EXPECT  279, pet.standingOn, 0
+    EXPECT  280, pet.y, (636 - 250 + 32) * PIXEL
+
+    ; 281 and 282: it climbs out, onto an edge that is between its head and its
+    ; feet.
+    mov     surfaces.top, 460
+    WINCALL updateActor, ADDR pet, 1, 1
+    EXPECT  281, pet.standingOn, NOTEPAD
+    EXPECT  282, pet.y, (460 - PET_SIZE) * PIXEL
+    EXPECT  339, heard, SOUND_HOP
+
+    ; 283 and 284: it cannot reach one that is higher, and boxes do not climb.
+    mov     surfaces.top, 417
+    SWIM
+    WINCALL updateActor, ADDR pet, 1, 1
+    EXPECT  283, pet.y, 418 * PIXEL
+    mov     surfaces.top, 440
+    call    dropAllTheWay
+    EXPECT  284, box.y, (636 - 250 + 20) * PIXEL
+
+    ; 285 to 288: there is one splash, and then it swims, half as fast as it
+    ; walks. The splash ends the squeak of the fall, but no tune.
+    mov     surfaceCount, 0
+    mov     box.x, 600
+    mov     gameState, PLAYING
+    mov     boredLeft, 0
+    SWIM
+    mov     ecx, SOUND_YAY
+    call    playSound
+    mov     ecx, SOUND_FALL
+    call    playSound
+    mov     ecx, IS_FALLING
+    call    startFilm
+    mov     heardCount, 0
+    THINK_FOR 1
+    EXPECT  285, petState, IS_SWIMMING
+    EXPECT  286, heard, SOUND_SPLASH
+    ISPLAYING SOUND_FALL
+    EXPECT  287, eax, 0
+    ISPLAYING SOUND_YAY
+    EXPECT  288, eax, 1
+    mov     ebx, 100
+paddling:
+    THINK_FOR 1
+    dec     ebx
+    jnz     paddling
+    EXPECT  289, heardCount, 1
+    mov     pet.facingLeft, 0
+    mov     ecx, 1
+    call    walkPet
+    EXPECT  290, pet.x, 101
+
+    ; 291 to 293: a wet doughnut falls apart. While it swims, it cannot take
+    ; another one. Then it can.
+    mov     night, 4
+    call    startRound
+    SWIM
+    mov     petState, IS_SWIMMING
+    mov     hasSnack, 1
+    mov     ecx, 1
+    call    updateGame
+    EXPECT  291, hasSnack, 0
+    mov     eax, pet.x
+    mov     snack.x, eax
+    mov     eax, pet.y
+    mov     snack.y, eax
+    mov     ecx, 1
+    call    updateGame
+    EXPECT  292, hasSnack, 0
+    mov     petState, IS_SITTING
+    mov     ecx, 1
+    call    updateGame
+    EXPECT  293, hasSnack, 1
+
+    ; 294 to 296: the bin floats, and five doughnuts are enough.
+    EXPECT  294, bin.y, (636 - 250 + 4) * PIXEL
+    call    deliver
+    EXPECTSIGN 295, 3, 1, SLASH, 5
+    call    deliver
+    call    deliver
+    call    deliver
+    EXPECT  296, gameState, PLAYING
+    call    deliver
+    EXPECT  297, gameState, ROUND_OVER
+    lea     rax, spriteHatCaptain
+    EXPECT  298, pet.top, rax
+
+    ; 299: after the last night comes the first.
+    EXPECT  299, night, 0
+
+    ; 300 to 302: when the round is over, somebody pulls the plug. The raccoon
+    ; goes down with the water, and lands on its feet.
+    SWIM
+    mov     ebx, 90
+goingDown:
+    SOAK_FOR 1
+    mov     edx, pet.resting            ; it may let go only at the very end
+    or      edx, seaDepth
+    jnz     stillFloating
+    mov     ebx, 1
+stillFloating:
+    WINCALL updateActor, ADDR pet, 1, 1
+    EXPECT  300, pet.resting, 1
+    dec     ebx
+    jnz     goingDown
+    EXPECT  301, seaDepth, 0
+    EXPECT  302, pet.y, 636 * PIXEL
+
+    ; 303 and 304: pressing Play in the middle of it does that at once. Then the
+    ; raccoon is in the air.
+    mov     night, 4
+    call    startRound
+    SWIM
+    call    startRound
+    EXPECT  303, seaDepth, 0
+    EXPECT  304, pet.resting, 0
+
+    ; ---- The save file ----
+
+    ; 305: no file, no change.
+    mov     gameState, NO_ROUND
+    mov     diskSize, 0
+    mov     night, 2
+    call    loadGame
+    EXPECT  305, night, 2
+
+    ; 306 to 312: it writes when a round is over, and not before. 24 bytes, and
+    ; nothing stays open.
+    mov     filesWritten, 0
+    mov     night, 0
+    mov     hatWon, 0
+    mov     stashed, 4
+    mov     qword ptr bestStars, 0
+    call    startRound
+    EXPECT  306, filesWritten, 0
+    call    deliver
+    EXPECT  307, filesWritten, 1
+    EXPECT  308, diskSize, 24
+    mov     rax, qword ptr firstSave
+    EXPECT  309, <qword ptr diskFile>, rax
+    mov     rax, qword ptr firstSave + 8
+    EXPECT  310, <qword ptr diskFile + 8>, rax
+    mov     rax, qword ptr firstSave + 16
+    EXPECT  311, <qword ptr diskFile + 16>, rax
+    EXPECT  312, filesOpen, 0
+
+    ; 313 to 315: half a night is not worth writing down, but a lost one is. The
+    ; doughnuts in it count.
+    call    startRound
+    call    deliver
+    EXPECT  313, filesWritten, 1
+    mov     ecx, 3600
+    call    updateGame
+    EXPECT  314, filesWritten, 2
+    EXPECT  315, <dword ptr diskFile + 12>, 6
+
+    ; 316 to 320: and then it is all there again.
+    INSERT_DISK
+    call    loadGame
+    EXPECT  316, night, 3
+    EXPECT  317, stashed, 12
+    lea     rax, spriteHatRain
+    EXPECT  318, pet.top, rax
+    mov     rax, qword ptr goodSave + 16
+    EXPECT  319, <qword ptr bestStars>, rax
+    EXPECT  320, filesOpen, 0
+
+    ; 321 to 326: one wrong byte, and it does not believe any of it.
+    xor     ebx, ebx
+nextBadOne:
+    INSERT_DISK
+    lea     rdx, badSaves
+    movzx   ecx, byte ptr [rdx + rbx * 2]
+    mov     al, [rdx + rbx * 2 + 1]
+    lea     rdx, diskFile
+    mov     [rdx + rcx], al
+    mov     night, 2
+    mov     stashed, 7
+    mov     hatWon, 1
+    mov     qword ptr bestStars, 0
+    call    loadGame
+    mov     eax, night
+    shl     eax, 8
+    or      eax, stashed
+    shl     eax, 8
+    or      eax, hatWon
+    or      eax, dword ptr bestStars
+    cmp     eax, 20701h
+    jne     believedIt
+    inc     ebx
+    cmp     ebx, BAD_SAVES
+    jb      nextBadOne
+
+    ; 327: and neither if the end is missing.
+    INSERT_DISK
+    mov     diskSize, 23
+    mov     night, 2
+    call    loadGame
+    EXPECT  327, night, 2
+
+    ; 328 to 331: without a folder, or with one whose name is too long, it does not
+    ; even try. If there is no way to open the file, it lives with that.
+    mov     filesOpened, 0
+    mov     folderSize, 0
+    call    saveGame
+    mov     folderSize, 1000
+    call    saveGame
+    EXPECT  328, filesOpened, 0
+    mov     folderSize, 40
+    mov     filesWritten, 0
+    mov     diskBroken, 1
+    call    saveGame
+    EXPECT  329, filesWritten, 0
+    EXPECT  330, filesOpen, 0
+    mov     diskBroken, 0
+    call    saveGame
+    EXPECT  331, filesWritten, 1
+
+    ; 332 and 333: it remembers the best night, and not the last one.
+    mov     qword ptr bestStars, 0
+    WINCALL winAfter, 51 * 60
+    EXPECT  332, bestStars, 1
+    WINCALL winAfter, 1
+    WINCALL winAfter, 41 * 60
+    EXPECT  333, bestStars, 3
+
+    ; 334 to 337: the menu says how well that went, if there is something to say.
+    mov     night, 0
+    mov     bestStars, 0
+    call    nightTitle
+    EXPECT  334, <dword ptr [rax]>, "yalP"
+    EXPECT  335, <byte ptr [rax + 26]>, 0
+    mov     bestStars, 2
+    call    nightTitle
+    EXPECT  336, <dword ptr [rax + 26]>, " 2( "
+    EXPECT  337, <dword ptr [rax + 38]>, ")sr"
+
     WINCALL ExitProcess, 0
+believedIt:
+    lea     ecx, [rbx + 321]
+    WINCALL ExitProcess, rcx
 stoodStill:
     WINCALL ExitProcess, 248
 neverHopped:
@@ -1703,6 +2088,30 @@ oneMore:
 wander ENDP
 
 ; ----------------------------------------------------------------------------
+; soak - let the water rise or fall, one step at a time
+;
+; Inputs:  ecx = steps
+; Output:  seaDepth
+; Changes: rax, rcx, rdx, r8 to r11, xmm0 to xmm5, flags
+; ----------------------------------------------------------------------------
+soak PROC FRAME
+    push    rbx
+    .pushreg rbx
+    sub     rsp, 20h
+    .allocstack 20h
+    .endprolog
+    mov     ebx, ecx
+oneMore:
+    mov     ecx, 1
+    call    updateFlood
+    dec     ebx
+    jnz     oneMore
+    add     rsp, 20h
+    pop     rbx
+    ret
+soak ENDP
+
+; ----------------------------------------------------------------------------
 ; visit - live until it stands on some window
 ;
 ; Inputs:  ecx = the window
@@ -1758,7 +2167,7 @@ deliver PROC FRAME
     call    updateGame
     mov     eax, bin.x
     mov     pet.x, eax
-    mov     eax, floorY
+    mov     eax, bin.y
     mov     pet.y, eax
     mov     ecx, 1
     call    updateGame
@@ -2019,7 +2428,7 @@ works:
     mov     [r8 + rcx * 8], rdx
     lea     eax, [rcx - 1]
     xor     edx, edx
-    mov     ecx, SOUND_PLAY + 1
+    mov     ecx, SOUNDS
     div     ecx                         ; edx = the remainder: the sound
     test    edx, edx
     jz      onlySilence
@@ -2060,11 +2469,85 @@ nextConnection:
     je      notThisOne
     mov     eax, 1
 notThisOne:
-    add     ecx, SOUND_PLAY + 1
+    add     ecx, SOUNDS
     cmp     ecx, LENGTHOF soundsNow
     jb      nextConnection
     ret
 hasConnectionPlaying ENDP
+
+; ----------------------------------------------------------------------------
+; Our own disk. Like the loudspeakers, it takes the place of the one in Windows.
+; The self-test never writes to yours.
+; ----------------------------------------------------------------------------
+ExpandEnvironmentStringsW PROC
+    mov     eax, folderSize
+    ret
+ExpandEnvironmentStringsW ENDP
+
+; Changes: rax, flags, filesOpened, filesOpen
+CreateFileW PROC
+    inc     filesOpened
+    cmp     diskBroken, 0
+    jne     cannot
+    cmp     diskSize, 0
+    jne     opened
+    cmp     dword ptr [rsp + 28h], OPEN_EXISTING    ; the fifth argument
+    je      cannot
+opened:
+    inc     filesOpen
+    mov     eax, 77                     ; some handle
+    ret
+cannot:
+    mov     rax, INVALID_HANDLE_VALUE
+    ret
+CreateFileW ENDP
+
+CloseHandle PROC
+    cmp     ecx, 77
+    jne     notOurs
+    dec     filesOpen
+notOurs:
+    ret
+CloseHandle ENDP
+
+; Inputs:  rcx = the handle, rdx = where to, r8d = how many bytes,
+;          r9 = where to write how many there were
+; Changes: rax, rcx, r8, r10, flags
+ReadFile PROC
+    cmp     r8d, diskSize
+    cmova   r8d, diskSize
+    mov     [r9], r8d
+    lea     r10, diskFile
+nextByte:
+    dec     r8d
+    js      done
+    mov     al, [r10 + r8]
+    mov     [rdx + r8], al
+    jmp     nextByte
+done:
+    mov     eax, 1
+    ret
+ReadFile ENDP
+
+; Like in Windows, writing does not make a file shorter.
+WriteFile PROC
+    inc     filesWritten
+    mov     [r9], r8d
+    cmp     r8d, diskSize
+    jbe     longEnough
+    mov     diskSize, r8d
+longEnough:
+    lea     r10, diskFile
+nextByte:
+    dec     r8d
+    js      done
+    mov     al, [rdx + r8]
+    mov     [r10 + r8], al
+    jmp     nextByte
+done:
+    mov     eax, 1
+    ret
+WriteFile ENDP
 
 ; ----------------------------------------------------------------------------
 ; isProper - is this a proper home-made sound?

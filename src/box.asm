@@ -8,6 +8,7 @@
 INCLUDE win64.inc
 INCLUDE pet.inc
 
+EXTERN floorUnder:PROC                  ; in flood.asm
 EXTERN floorY:DWORD                     ; in physics.asm
 EXTERN keepOnScreen:PROC
 EXTERN pet:ACTOR
@@ -71,6 +72,7 @@ createBox PROC FRAME
     .allocstack 28h
     .endprolog
     mov     box.resting, 1              ; nothing to do until it arrives
+    mov     box.sinks, BOX_SINKS
     WINCALL createActor, ADDR box, ADDR boxName, ADDR boxProc, ADDR spriteBox
     add     rsp, 28h
     ret
@@ -402,10 +404,10 @@ followMouse PROC FRAME
     sub     eax, edi
     cmp     edx, eax
     cmovl   edx, eax                    ; not above the top of the screen
-    mov     eax, floorY
+    WINCALL floorUnder, rsi
     sar     eax, PIXEL_SHIFT
     cmp     edx, eax
-    cmovg   edx, eax                    ; and not through the floor
+    cmovg   edx, eax                    ; not through the floor, or under water
     mov     ecx, [rsi].ACTOR.y
     sar     ecx, PIXEL_SHIFT
     mov     r8d, ebx
@@ -445,6 +447,13 @@ dropBox PROC FRAME
     cmp     box.resting, 0
     je      quiet                       ; still in the air
     mov     ecx, SOUND_BOX
+    mov     eax, floorY
+    cmp     box.y, eax
+    jge     thump
+    cmp     box.standingOn, 0
+    jne     thump
+    mov     ecx, SOUND_SPLASH           ; on nothing, above the floor: that is water
+thump:
     call    playSound
 quiet:
     add     rsp, 20h
@@ -503,6 +512,8 @@ boxProc PROC FRAME
     je      letGo
     cmp     edx, WM_CAPTURECHANGED
     je      dropped
+    cmp     edx, WM_MOUSEACTIVATE
+    je      stayBehind
     cmp     edx, WM_DESTROY
     je      destroyed
     WINCALL DefWindowProcA
@@ -530,6 +541,11 @@ dropped:
     mov     boxHeld, 0
     mov     box.resting, 0              ; and down it goes
     jmp     answered
+
+stayBehind:
+    mov     eax, MA_NOACTIVATE          ; behind the water. See petProc
+    add     rsp, 28h
+    ret
 
 destroyed:
     WINCALL PostQuitMessage, 0

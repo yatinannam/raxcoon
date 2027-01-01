@@ -13,12 +13,16 @@ EXTERN changeBox:PROC
 EXTERN dropBox:PROC
 EXTERN tidyBox:PROC
 EXTERN filmLeft:DWORD                   ; in brain.asm
+EXTERN petState:DWORD
 EXTERN startFilm:PROC
 EXTERN think:PROC
 EXTERN now:QWORD                        ; in clock.asm
 EXTERN stepsDue:PROC
 EXTERN ticksPerStep:QWORD
 EXTERN wakeAfter:PROC
+EXTERN floorUnder:PROC                  ; in flood.asm
+EXTERN seaDepth:DWORD
+EXTERN updateFlood:PROC
 EXTERN boredLeft:DWORD                  ; in game.asm
 EXTERN gameState:DWORD
 EXTERN homeward:DWORD
@@ -28,6 +32,7 @@ EXTERN bounce:PROC                      ; in nights.asm
 EXTERN feelWindows:PROC
 EXTERN updatePortals:PROC               ; in portals.asm
 EXTERN keepAwake:PROC                   ; in sound.asm
+EXTERN playSound:PROC
 EXTERN stash:ACTOR                      ; in stash.asm
 EXTERN strollLeft:DWORD                 ; in stroll.asm
 EXTERN carryPet:PROC                    ; in touch.asm
@@ -76,7 +81,7 @@ screenInfo      MONITORINFO <>
 ; It calls no Windows functions and uses only what is in memory, so the
 ; self-test can try it out without a screen.
 ;
-; Inputs:  rcx = address of an ACTOR, plus floorY and the list of surfaces
+; Inputs:  rcx = address of an ACTOR, plus the floor and the list of surfaces
 ; Output:  the actor's y, speed, resting and standingOn
 ; Changes: rax, rcx, rdx, r8 to r11, flags
 ; ----------------------------------------------------------------------------
@@ -85,10 +90,14 @@ physicsStep PROC FRAME
     .pushreg rbx
     push    rsi
     .pushreg rsi
-    sub     rsp, 28h
-    .allocstack 28h
+    push    rdi
+    .pushreg rdi
+    sub     rsp, 20h
+    .allocstack 20h
     .endprolog
     mov     rbx, rcx
+    call    floorUnder
+    mov     edi, eax                    ; edi = the floor, or the water
 
     mov     eax, [rbx].ACTOR.speed
     add     eax, GRAVITY
@@ -115,7 +124,7 @@ physicsStep PROC FRAME
     mov     edx, [rax].SURFACE.top
     sub     edx, PET_SIZE
     shl     edx, PIXEL_SHIFT
-    cmp     edx, floorY
+    cmp     edx, edi
     jge     tryFloor                    ; this edge is below the floor
 
     ; Remember where the window is, to notice when it moves.
@@ -131,9 +140,9 @@ physicsStep PROC FRAME
 
 tryFloor:
     ; "At or below the floor", never "exactly at the floor".
-    cmp     esi, floorY
+    cmp     esi, edi
     jl      moved
-    mov     esi, floorY                 ; stand exactly on it, not inside it
+    mov     esi, edi                    ; stand exactly on it, not inside it
 
 landed:
     ; YOUR TURN
@@ -151,7 +160,8 @@ landed:
     mov     [rbx].ACTOR.resting, 1
 moved:
     mov     [rbx].ACTOR.y, esi
-    add     rsp, 28h
+    add     rsp, 20h
+    pop     rdi
     pop     rsi
     pop     rbx
     ret
@@ -217,11 +227,13 @@ resized:
 
     sub     eax, PET_SIZE
     shl     eax, PIXEL_SHIFT
-    cmp     eax, floorY
+    mov     r9d, eax
+    call    floorUnder
+    cmp     r9d, eax
+    cmovl   eax, r9d                    ; cmov leaves the flags alone
     jl      follow
-    mov     eax, floorY                 ; the window sank below the floor
-    mov     [rcx].ACTOR.standingOn, 0
-follow:
+    mov     [rcx].ACTOR.standingOn, 0   ; the window sank below the floor, or the
+follow:                                 ; water has come up to its belly
     mov     [rcx].ACTOR.y, eax
     add     rsp, 28h
     ret
@@ -444,7 +456,7 @@ updateActor PROC FRAME
     je      falling
     mov     rcx, [rbx].ACTOR.standingOn
     test    rcx, rcx
-    jz      done                        ; the floor goes nowhere
+    jz      onTheFloor
 
     ; Where is that window now? A fresh list knows. If the list is old, ask
     ; about this one window only. The box has moved since the list was made, so
@@ -479,6 +491,20 @@ ask:
     WINCALL followSurface, rbx, rax
     jmp     done
 
+onTheFloor:
+    cmp     seaDepth, 0
+    je      done                        ; the floor goes nowhere
+    WINCALL floorUnder, rbx
+    mov     [rbx].ACTOR.y, eax          ; but the water does
+    cmp     eax, floorY
+    jge     done                        ; not deep enough to float
+    lea     rax, pet
+    cmp     rbx, rax
+    jne     done                        ; boxes have no ambitions
+    call    climbOut
+    cmp     pet.resting, 0
+    jne     done
+
 falling:
     test    esi, esi
     jz      done
@@ -504,6 +530,47 @@ done:
     pop     rbx
     ret
 updateActor ENDP
+
+
+; ----------------------------------------------------------------------------
+; climbOut - get out of the water, if there is a window to hold on to
+;
+; Its front paws reach any edge between its head and its feet. So the player can
+; fish it out, by pulling a window up through it.
+;
+; Inputs:  pet, afloat, and the list of windows
+; Output:  pet. If it found an edge, it is in the air just above that, and lands on
+;          it in the next step
+; Changes: rax, rcx, rdx, r8 to r11, xmm0 to xmm5, flags
+; ----------------------------------------------------------------------------
+climbOut PROC FRAME
+    sub     rsp, 28h
+    .allocstack 28h
+    .endprolog
+    mov     ecx, pet.x
+    add     ecx, PET_SIZE / 2
+    mov     edx, pet.y
+    sar     edx, PIXEL_SHIFT            ; edx = its head
+    lea     r8d, [rdx + PET_SIZE - 1]   ; r8d = almost its feet. An edge below them
+    mov     r9, pet.window              ; has only just gone under
+    call    findSurface
+    test    rax, rax
+    jz      done
+    mov     rcx, [rax].SURFACE.window
+    cmp     rcx, box.window
+    je      done                        ; hopOnBox knows when it wants a box
+    mov     eax, [rax].SURFACE.top
+    sub     eax, PET_SIZE
+    shl     eax, PIXEL_SHIFT
+    mov     pet.y, eax
+    mov     pet.speed, 0
+    mov     pet.resting, 0
+    mov     ecx, SOUND_HOP
+    call    playSound
+done:
+    add     rsp, 28h
+    ret
+climbOut ENDP
 
 
 ; ----------------------------------------------------------------------------
@@ -551,7 +618,8 @@ movePet ENDP
 ; updateWorld - bring everything up to date, and set the timer for next time
 ;
 ; The less there is to do, the less we do. While something falls, look for
-; windows on every step. While something stands on a window, check that one
+; windows on every step. The same goes for a raccoon in the water, and for a box in
+; your hand. While something stands on a window, check that one
 ; window on every step and look for others 10 times per second. While all is
 ; still on the floor, wake up once a second, or when it is time to blink. During
 ; a round, on a walk, on the way to bed, or while there is dust in the air, never
@@ -584,6 +652,8 @@ updateWorld PROC FRAME
     jz      look                        ; something is falling
     cmp     boxHeld, 0
     jne     look
+    cmp     petState, IS_SWIMMING
+    je      look                        ; do not miss a window that comes past
     mov     ecx, SCAN_ON_WINDOW
     mov     rax, pet.standingOn
     or      rax, box.standingOn
@@ -605,6 +675,8 @@ looked:
 
     mov     ecx, ebx
     call    feelWindows
+    mov     ecx, ebx
+    call    updateFlood                 ; this says where the floor is
 
     ; The box goes first, because the raccoon may be standing on it.
     mov     ecx, ebx

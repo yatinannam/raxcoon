@@ -17,7 +17,8 @@ EXTERN floorY:DWORD                     ; in physics.asm
 EXTERN pet:ACTOR
 EXTERN screenInfo:MONITORINFO
 EXTERN playSound:PROC                   ; in sound.asm
-EXTERN spriteHatParty:BYTE              ; in sprites.asm
+EXTERN spriteHatCaptain:BYTE            ; in sprites.asm
+EXTERN spriteHatParty:BYTE
 EXTERN spriteHatPropeller:BYTE
 EXTERN spriteHatRain:BYTE
 EXTERN spriteHatWizard:BYTE
@@ -42,6 +43,8 @@ SWING_LEAST     EQU 30                  ; pixels
 TURNS_NEEDED    EQU 4
 TURN_PATIENCE   EQU 30                  ; steps from one turn to the next
 
+TITLE_ROOM      EQU 80                  ; letters in the longest line of the menu
+
 PLAN STRUCT
     caption         DWORD ?             ; the line in the menu, from the start of
                                         ; the program. See brain.asm
@@ -56,27 +59,34 @@ title1          DB "Play night 1: one doughnut", 0
 title2          DB "Play night 2: boxes get soggy", 0
 title3          DB "Play night 3: windows have powers", 0
 title4          DB "Play night 4: holes in the desktop", 0
+title5          DB "Play night 5: who left the tap on?", 0
+starsText       DB " (0 of 3 stars)", 0 ; goes after a title, with another digit
+DIGIT_AT        EQU 2                   ; the 0 is the third letter
 
     ; YOUR TURN
     ; Make a night of your own. There is no code to write.
-    ;   1. Add a title5 above, like the others.
+    ;   1. Add a title6 above, like the others.
     ;   2. Add a line below. Perhaps five doughnuts, windows with powers, and
     ;      boxes that never get soggy:
-    ;          PLAN <IMAGEREL title5, 5, POWERS, IMAGEREL spriteHatParty>
+    ;          PLAN <IMAGEREL title6, 5, POWERS, IMAGEREL spriteHatParty>
     ;   3. The last one is the hat for winning it. Draw your own: see
     ;      sprites\hatParty.txt, and do not forget its EXTERN line above.
-    ; The game counts the lines by itself. Win night 4, and yours comes next.
+    ; The game counts the lines by itself. Win night 5, and yours comes next.
 
 ALIGN 4
 nights          PLAN <IMAGEREL title1, 1, 0, IMAGEREL spriteHatParty>
                 PLAN <IMAGEREL title2, 2, SOGGY, IMAGEREL spriteHatRain>
                 PLAN <IMAGEREL title3, 3, SOGGY or POWERS, IMAGEREL spriteHatPropeller>
                 PLAN <IMAGEREL title4, 4, SOGGY or PORTALS, IMAGEREL spriteHatWizard>
+                PLAN <IMAGEREL title5, 5, SOGGY or FLOOD, IMAGEREL spriteHatCaptain>
 NIGHT_COUNT     EQU ($ - nights) / SIZEOF PLAN
+.ERRE NIGHT_COUNT LE NIGHT_ROOM         ; or the save file is too small
+nightCount      DD NIGHT_COUNT
 
 .data?
 
-PUBLIC night, nightRules, snackDrop, snacksWanted
+PUBLIC nightCount                       ; for save.asm
+PUBLIC bestStars, hatWon, night, nightRules, snackDrop, snacksWanted
 
 ALIGN 8
 frontWindow     QWORD ?                 ; the one that may be getting shaken
@@ -91,6 +101,10 @@ night           DWORD ?                 ; 0 is the first
 nightRules      DWORD ?                 ; the rules that hold now
 snacksWanted    DWORD ?
 snackDrop       DWORD ?                 ; pixels the snack has yet to come down
+hatWon          DWORD ?                 ; in which night, counted from 1. 0 is none
+ALIGN 8
+bestStars       BYTE NIGHT_ROOM DUP (?) ; for each night, or 0 if it was never won
+titleText       BYTE TITLE_ROOM DUP (?) ; a title with its stars
 
 .code
 
@@ -119,40 +133,96 @@ startNight ENDP
 ; ----------------------------------------------------------------------------
 ; nextNight - this one is won. Put on its hat. After the last comes the first
 ;
-; Inputs:  none
-; Output:  night
+; Inputs:  ecx = how many stars that was worth
+; Output:  night, bestStars, hatWon
 ; Changes: rax, rcx, rdx, flags, pet
 ; ----------------------------------------------------------------------------
-nextNight PROC
-    imul    eax, night, SIZEOF PLAN
-    lea     rdx, nights
-    mov     eax, [rdx + rax].PLAN.hat
-    lea     rdx, __ImageBase
-    add     rax, rdx
-    mov     pet.top, rax
+nextNight PROC FRAME
+    sub     rsp, 28h
+    .allocstack 28h
+    .endprolog
     mov     eax, night
+    lea     rdx, bestStars
+    cmp     [rdx + rax], cl
+    jae     noRecord                    ; it has been better than that before
+    mov     [rdx + rax], cl
+noRecord:
     inc     eax
     xor     ecx, ecx
     cmp     eax, NIGHT_COUNT
-    cmove   eax, ecx
-    mov     night, eax
+    cmovb   ecx, eax
+    mov     night, ecx
+    mov     ecx, eax                    ; hats count from 1, so this is tonight's
+    call    wearHat
+    add     rsp, 28h
     ret
 nextNight ENDP
 
 
 ; ----------------------------------------------------------------------------
-; nightTitle - what the menu should say
+; wearHat - put on the prize of some night
 ;
-; Inputs:  night
-; Output:  rax = address of the text
-; Changes: rdx, flags
+; Inputs:  ecx = the night, counted from 1, or 0 for no hat
+; Output:  hatWon, pet.top
+; Changes: rax, rcx, rdx, flags
 ; ----------------------------------------------------------------------------
-nightTitle PROC
-    imul    eax, night, SIZEOF PLAN
-    lea     rdx, nights
-    mov     eax, [rdx + rax].PLAN.caption
+wearHat PROC
+    mov     hatWon, ecx
+    xor     eax, eax
+    test    ecx, ecx
+    jz      bareheaded
+    imul    ecx, ecx, SIZEOF PLAN
+    lea     rdx, nights - SIZEOF PLAN   ; because 1 is the first line
+    mov     eax, [rdx + rcx].PLAN.hat
     lea     rdx, __ImageBase
     add     rax, rdx
+bareheaded:
+    mov     pet.top, rax
+    ret
+wearHat ENDP
+
+
+; ----------------------------------------------------------------------------
+; nightTitle - what the menu should say
+;
+; If this night was won before, it also says how well that went.
+;
+; Inputs:  night, bestStars
+; Output:  rax = address of the text
+; Changes: rcx, rdx, r8, flags, titleText
+; ----------------------------------------------------------------------------
+nightTitle PROC
+    mov     ecx, night
+    lea     rdx, bestStars
+    movzx   r8d, byte ptr [rdx + rcx]   ; r8d = the stars
+    imul    ecx, ecx, SIZEOF PLAN
+    lea     rdx, nights
+    mov     eax, [rdx + rcx].PLAN.caption
+    lea     rdx, __ImageBase
+    add     rax, rdx                    ; rax = the title
+    test    r8d, r8d
+    jz      done                        ; nothing to add
+
+    ; Copy the title, and then the other text right behind it.
+    lea     rdx, titleText              ; rdx = where the next letter goes
+nextLetter:
+    mov     cl, [rax]
+    test    cl, cl
+    jz      titleEnds
+    mov     [rdx], cl
+    inc     rax
+    inc     rdx
+    jmp     nextLetter
+titleEnds:
+    add     r8b, "0"                    ; the digit as a letter
+    lea     rax, starsText
+    mov     rcx, [rax]                  ; its 16 letters, in two halves
+    mov     [rdx], rcx
+    mov     rcx, [rax + 8]
+    mov     [rdx + 8], rcx
+    mov     [rdx + DIGIT_AT], r8b
+    lea     rax, titleText
+done:
     ret
 nightTitle ENDP
 
