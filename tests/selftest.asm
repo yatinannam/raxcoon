@@ -250,7 +250,9 @@ goodSave        DB "Rax1"
 ; What can be wrong with it: which byte, and what it says.
 badSaves        DB 0, "X"               ; it is not ours at all
                 DB 4, 5                 ; there is no night 6
-                DB 8, 6                 ; and so it has no hat
+                DB 7, 0FFh              ; or a night before the first
+                DB 8, 6                 ; so there are no hats for them
+                DB 11, 80h
                 DB 15, 80h              ; less than no doughnuts
                 DB 16, 4                ; four stars out of three
                 DB 23, 0FFh
@@ -1701,6 +1703,8 @@ notYetHopping:
     EXPECT  270, <dword ptr [rbx + 6 * 1064 * 4]>, 0E6D2DEE6h
     EXPECT  271, <dword ptr [rbx + 8 * 1064 * 4]>, 0B463869Bh
     EXPECT  272, <dword ptr [rbx + (350 * 1064 - 1) * 4]>, 8C214263h
+    EXPECT  344, <dword ptr [rbx + (16 * 1064 + 48) * 4]>, 0B463869Bh
+    EXPECT  345, <dword ptr [rbx + 16 * 1064 * 4]>, 8C214263h
 
     ; 273 and 274: who falls into the water floats, the raccoon up to its chin.
     mov     surfaceCount, 0
@@ -1762,6 +1766,27 @@ notYetHopping:
     call    dropAllTheWay
     EXPECT  284, box.y, (636 - 250 + 20) * PIXEL
 
+    ; 342 and 343: a floating box is no reason for the raccoon to climb, and it does
+    ; not climb onto the box like that, either. It has other ways.
+    mov     seaDepth, 25 * PIXEL
+    mov     surfaces.top, 680           ; its feet are at 700
+    PLACE   636, 0, 636
+    mov     pet.resting, 1
+    call    dropAllTheWay
+    EXPECT  342, pet.y, 636 * PIXEL
+    WINDOW  0, OUR_BOX, 0, 440, 1000, 504, 1
+    SWIM
+    WINCALL updateActor, ADDR pet, 1, 1
+    EXPECT  343, pet.standingOn, 0
+
+    ; 346: a box that lands on a window above the water goes thump, as always.
+    WINDOW  0, NOTEPAD, 0, 300, 1000, 650, 1
+    mov     box.y, 0
+    mov     box.speed, 0
+    mov     box.resting, 0
+    call    dropAllTheWay
+    EXPECT  346, heard, SOUND_BOX
+
     ; 285 to 288: there is one splash, and then it swims, half as fast as it
     ; walks. The splash ends the squeak of the fall, but no tune.
     mov     surfaceCount, 0
@@ -1793,6 +1818,18 @@ paddling:
     mov     ecx, 1
     call    walkPet
     EXPECT  290, pet.x, 101
+
+    ; 347 and 348: it does not swim in a puddle, or on a window.
+    PLACE   636, 0, 636
+    mov     pet.resting, 1
+    mov     seaDepth, 32 * PIXEL
+    THINK_FOR 1
+    EXPECT  347, petState, IS_WALKING
+    SWIM
+    mov     pet.standingOn, NOTEPAD
+    THINK_FOR 1
+    EXPECT  348, petState, IS_WALKING
+    mov     pet.standingOn, 0
 
     ; 291 to 293: a wet doughnut falls apart. While it swims, it cannot take
     ; another one. Then it can.
@@ -1859,6 +1896,19 @@ stillFloating:
     EXPECT  303, seaDepth, 0
     EXPECT  304, pet.resting, 0
 
+    ; 340 and 341: after a hiccup, the last of the water can go all at once. Whatever
+    ; was floating on it must not stay in the air.
+    mov     gameState, ROUND_OVER
+    mov     seaDepth, 50 * PIXEL
+    mov     box.here, 1
+    mov     box.standingOn, 0
+    mov     box.y, (636 - 50 + 20) * PIXEL
+    mov     box.resting, 1
+    mov     ecx, 20
+    call    updateFlood
+    EXPECT  340, seaDepth, 0
+    EXPECT  341, box.resting, 0
+
     ; ---- The save file ----
 
     ; 305: no file, no change.
@@ -1909,7 +1959,7 @@ stillFloating:
     EXPECT  319, <qword ptr bestStars>, rax
     EXPECT  320, filesOpen, 0
 
-    ; 321 to 326: one wrong byte, and it does not believe any of it.
+    ; 350 to 357: one wrong byte, and it does not believe any of it.
     xor     ebx, ebx
 nextBadOne:
     INSERT_DISK
@@ -1935,8 +1985,10 @@ nextBadOne:
     cmp     ebx, BAD_SAVES
     jb      nextBadOne
 
-    ; 327: and neither if the end is missing.
+    ; 327: and neither if the end is missing. What it read before must not fill in
+    ; for that.
     INSERT_DISK
+    call    loadGame
     mov     diskSize, 23
     mov     night, 2
     call    loadGame
@@ -1947,7 +1999,7 @@ nextBadOne:
     mov     filesOpened, 0
     mov     folderSize, 0
     call    saveGame
-    mov     folderSize, 1000
+    mov     folderSize, 261             ; one letter more than there is room for
     call    saveGame
     EXPECT  328, filesOpened, 0
     mov     folderSize, 40
@@ -1981,7 +2033,7 @@ nextBadOne:
 
     WINCALL ExitProcess, 0
 believedIt:
-    lea     ecx, [rbx + 321]
+    lea     ecx, [rbx + 350]
     WINCALL ExitProcess, rcx
 stoodStill:
     WINCALL ExitProcess, 248

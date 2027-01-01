@@ -72,6 +72,7 @@ public static class Native {
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point point);
     [StructLayout(LayoutKind.Sequential)] struct Point { public int X, Y; }
+    [DllImport("user32.dll")] public static extern int GetGuiResources(IntPtr process, int kind);
     public static IntPtr At(int x, int y) { return WindowFromPoint(new Point { X = x, Y = y }); }
     // Windows lists its windows from front to back.
     public static bool InFront(IntPtr window, IntPtr other) {
@@ -1699,7 +1700,8 @@ function Test-Save($Path) {
         foreach ($bytes in $good[0..22], $strange, (New-Save 99 2 4 @(3, 3)), $good) {
             [IO.File]::WriteAllBytes($saveFile, [byte[]]$bytes)
             $before = Read-Save
-            if ($bytes -eq $good) { $locked = [IO.File]::Open($saveFile, 'Open', 'ReadWrite', 'None') }
+            # With -eq, PowerShell would look for one array inside the other.
+            if ([object]::ReferenceEquals($bytes, $good)) { $locked = [IO.File]::Open($saveFile, 'Open', 'ReadWrite', 'None') }
             $process = Start-Pet $Path
             Wait-Until { (Get-PetRect).Bottom -eq (Get-Floor) } 5 'It did not land on the taskbar.'
             Wait-Until { [Native]::Look((Get-Pet), $bare).Name -eq 'idle' } 3 "It wears a hat from a save file that is no good: $before."
@@ -1730,6 +1732,13 @@ function Test-Save($Path) {
 # Where the surface is. The window of the sea begins 8 pixels above it, for the waves.
 function Get-WaterLine { (Get-RectOf (Get-Sea)).Top + 8 }
 
+# From the chin up, a raccoon that stands in shallow water looks like one that swims.
+# So also look whether its feet have left the ground, and how deep they are.
+function Test-Swims($Drawings) {
+    $feet = (Get-PetRect).Bottom
+    $feet -lt (Get-Floor) -and [Math]::Abs($feet - (Get-WaterLine) - 32) -le 3 -and [Native]::Look((Get-Pet), $Drawings).Name -like 'swim?'
+}
+
 # Lifts a window up through the raccoon, until it stands on it. That is how it gets
 # out of the water.
 function Lift-Out($Form) {
@@ -1737,17 +1746,22 @@ function Lift-Out($Form) {
     while (-not (Test-On $Form)) {
         Assert ($clock.Elapsed.TotalSeconds -lt 8) 'We lifted a window through the raccoon for 8 seconds, and it did not climb on.'
         $pet = Get-PetRect
-        $Form.SetBounds($pet.Left + 32 - 250, $pet.Bottom + 20, 500, 120)
+        $Form.SetBounds($pet.Left + 32 - 400, $pet.Bottom + 20, 800, 120)
         Wait-Briefly 50
         for ($i = 0; $i -lt 8; $i++) { $Form.Top -= 10; Start-Sleep -Milliseconds 16 }
         Wait-Briefly 50
     }
 }
 
-# Carries it to some place on that window, no faster than a hand.
-function Carry-On($Form, $Left, $Top) {
+# Carries it to some place on that window, no faster than a hand. On the way to the
+# bin, we are done as soon as the doughnut is gone. It may have got wet, though.
+function Carry-On($Form, $Left, $Top, [switch]$ToBin) {
     for ($i = 0; $i -lt 200; $i++) {
         $pet = Get-PetRect
+        if ($ToBin) {
+            $snack = Get-RectOf (Get-Snack)
+            if (-not [Native]::IsWindowVisible((Get-Snack)) -or [Math]::Abs($snack.Left - $pet.Left) + [Math]::Abs($snack.Top - $pet.Top) -gt 200) { return }
+        }
         $x = $Left - $pet.Left; $y = $Top - $pet.Top
         if ([Math]::Abs($x) -lt 20 -and [Math]::Abs($y) -lt 20) { return }
         $Form.Location = New-Object System.Drawing.Point ($Form.Left + [Math]::Max(-30, [Math]::Min(30, $x))), ($Form.Top + [Math]::Max(-30, [Math]::Min(30, $y)))
@@ -1785,6 +1799,8 @@ function Test-Flood($Path) {
     try {
         Show-Icon
         Wait-Until { (Get-PetRect).Bottom -eq $floor } 5 'It did not land on the taskbar.'
+        $null = Read-Title                              # the menu needs some things of its own
+        $pictures = [Native]::GetGuiResources($process.Handle, 0)
         Start-Night 5
         $clock = [Diagnostics.Stopwatch]::StartNew()
         Assert (-not [Native]::IsWindowVisible((Get-Sea))) 'It is wet from the start.'
@@ -1819,7 +1835,7 @@ function Test-Flood($Path) {
 
         # ---- Swimming ----
 
-        Wait-Until { [Native]::Look((Get-Pet), $drawings).Name -like 'swim?' } 15 'The water is deep, but the raccoon does not swim.'
+        Wait-Until { Test-Swims $drawings } 15 'The water is deep, but the raccoon does not swim.'
         if ($Screenshot) { $null = Save-Desktop $Screenshot }
         Assert ('splash' -in @(Get-Heard $Path).Name) 'It fell into the water without a splash.'
         foreach ($try in 1..8) {
@@ -1846,32 +1862,47 @@ function Test-Flood($Path) {
 
         # ---- A wet doughnut, and then five dry ones ----
 
-        $lift = New-StandIn 300 ($floor - 20) 500 120
+        $lift = New-StandIn 300 ($floor - 20) 800 120
         Fetch-Doughnut $lift
         $lift.Hide()
-        Wait-Until { [Native]::Look((Get-Pet), $drawings).Name -like 'swim?' } 4 'We took the window away, but it did not fall into the water.'
+        Wait-Until { Test-Swims $drawings } 4 'We took the window away, but it did not fall into the water.'
         Wait-Until { Test-Delivered } 2 'It swims, but it still has the doughnut.'
         Assert ((Get-RectOf (Get-Snack)).Top -lt ($area.Top + $area.Bottom) / 2) 'There is no new doughnut in the upper half.'
         $lift.Show()
         for ($i = 1; $i -le 5; $i++) {
-            foreach ($try in 1, 2, 3) {
+            $sign = if ($i -lt 5) { "$i/5" } else { 'YAY' }
+            # It walks on while we carry it, and a floating box is as good as a window to
+            # it, until the box falls apart. So begin each trip in the middle of the
+            # window, and come down to the bin from above.
+            for ($try = 1; $true; $try++) {
                 try {
+                    $lift.Hide()
+                    Wait-Until { Test-Swims $drawings } 7 'There is nothing under it but water, but it does not swim.'
+                    $lift.Show()
                     Fetch-Doughnut $lift
                     $bin = Get-RectOf (Get-Bin)
                     Assert ([Math]::Abs($bin.Bottom - (Get-WaterLine) - 4) -le 2) "The bin should float, but it stands $($bin.Bottom - (Get-WaterLine)) pixels deep."
-                    Carry-On $lift $bin.Left $bin.Top
-                    Wait-Until { Test-Delivered } 1 'The raccoon is at the bin, but keeps the doughnut.'
-                    break
+                    Carry-On $lift $bin.Left ($bin.Top - 100) -ToBin
+                    Carry-On $lift $bin.Left ($bin.Top - 12) -ToBin
                 }
-                catch { if ($try -eq 3) { throw }; Write-Host "Again   $_" }
+                catch { if ($try -ge 8) { throw }; Write-Host "Again   $_"; continue }
+
+                # The doughnut is gone. In the bin, or in the water? It may have climbed
+                # out again already, so ask the sign, and listen for a splash.
+                $gone = [Diagnostics.Stopwatch]::StartNew()
+                while (($says = Read-Sign) -ne $sign -and $gone.ElapsedMilliseconds -lt 1000) { Start-Sleep -Milliseconds 20 }
+                if ($says -eq $sign) { break }
+                $last = @(Get-Heard $Path | Where-Object { $_.Name -in 'grab', 'splash' })[-1].Name
+                Assert ($last -eq 'splash') "Doughnut number $i is in the bin, but the sign says $says and not $sign."
+                Assert ($try -lt 8) "It fell into the water $try times."
+                Write-Host 'Again   it fell into the water on the way to the bin'
             }
-            $sign = if ($i -lt 5) { "$i/5" } else { 'YAY' }
-            Wait-Until { (Read-Sign) -eq $sign } 1 "Doughnut number $i is in the bin, but the sign says $(Read-Sign) and not $sign."
             if ($Screenshot -and $i -eq 3) { $null = Save-Desktop ($Screenshot -replace '\.png$', '-fishing.png') }
         }
         $over = [Diagnostics.Stopwatch]::StartNew()
         Write-Host 'Won     the fifth night with a window for a boat. The wet doughnut did not count'
-        $lift.Close()
+        # If we closed the last window, a new box would come. So only put it away.
+        $lift.Top = $floor + 10
         Wait-Until { -not [Native]::IsWindowVisible((Get-Sea)) } 3 'The water does not go away.'
         $seconds = [Math]::Round($over.Elapsed.TotalSeconds, 1)
         Wait-Until { (Get-PetRect).Bottom -eq $floor } 1 'The water is gone, but the raccoon is not on the floor.'
@@ -1879,6 +1910,8 @@ function Test-Flood($Path) {
         Assert-CleanEnding 'hatCaptain' 'pile3' $over
         $title = Read-Title
         Assert ($title -eq 'Play night 1: one doughnut (3 of 3 stars)') "After the last night comes the first, but the menu says: $title."
+        $now = [Native]::GetGuiResources($process.Handle, 0)
+        Assert ($now -eq $pictures) "It had $pictures pictures, brushes and so on before the flood, and $now after it."
         $saved = [IO.File]::ReadAllBytes($saveFile)
         Assert ($saved[4] -eq 0 -and $saved[8] -eq 5 -and $saved[12] -eq 15 -and $saved[20] -in 1, 2, 3) "It should have saved the last night, but the file says $(Read-Save)."
         Assert (-not $process.HasExited) "It ended with code $($process.ExitCode)."
