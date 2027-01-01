@@ -1,6 +1,6 @@
 # box.asm
 
-Source: [src/box.asm](../src/box.asm). Uses [win64.inc](win64.md), [window.asm](window.md), [physics.asm](physics.md), [world.asm](world.md), [game.asm](game.md), [nights.asm](nights.md), [sound.asm](sound.md) and [clock.asm](clock.md). Called by [main.asm](main.md), [physics.asm](physics.md), [portals.asm](portals.md), [touch.asm](touch.md) and [game.asm](game.md).
+Source: [src/box.asm](../src/box.asm). Uses [win64.inc](win64.md), [window.asm](window.md), [physics.asm](physics.md), [world.asm](world.md), [game.asm](game.md), [nights.asm](nights.md), [flood.asm](flood.md), [sound.asm](sound.md) and [clock.asm](clock.md). Called by [main.asm](main.md), [physics.asm](physics.md), [portals.asm](portals.md), [touch.asm](touch.md) and [game.asm](game.md).
 
 ![The cardboard box, enlarged](box.png)
 
@@ -86,9 +86,9 @@ Remembers where your hand is, so that the box does not jump to the pointer. [The
 
 - **Inputs:** `rcx` = an actor, `edx` = how far it may go
 - **Output:** the actor
-- **Calls:** `GetCursorPos`, `moveToward`, `keepOnScreen` in [physics.asm](physics.md)
+- **Calls:** `GetCursorPos`, `moveToward`, `floorUnder` in [flood.asm](flood.md), `keepOnScreen` in [physics.asm](physics.md)
 
-Brings something to the mouse pointer. It cannot leave the screen or go through the floor.
+Brings something to the mouse pointer. It cannot leave the screen, go through the floor, or dive.
 
 ## dropBox
 
@@ -96,7 +96,7 @@ Brings something to the mouse pointer. It cannot leave the screen or go through 
 - **Output:** none
 - **Calls:** `updateActor` in [physics.asm](physics.md), `playSound` in [sound.asm](sound.md)
 
-Lets the box fall or rest while nobody holds it, and goes thump when it lands. Put down gently, from less than about 8 pixels, it lands in silence.
+Lets the box fall or rest while nobody holds it, and goes thump when it lands, or splash in [deep water](flood.md). Put down gently, from less than about 8 pixels, it lands in silence.
 
 ## moveToward
 

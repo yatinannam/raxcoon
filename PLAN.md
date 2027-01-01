@@ -34,7 +34,7 @@ Decisions, and why:
 
 - **The player moves windows and never steers the raccoon.** Steering would need the keyboard, and so would take focus from other apps.
 - **It stays a pet between rounds.**
-- **The night, the hat and the stash are forgotten on quit.** Remembering them would mean writing to the PC. Revisit once the game is fun.
+- **It remembers the night, the hat, the stash and the stars, and nothing else.** They are in one file of 24 bytes, `%LOCALAPPDATA%\Raxcoon.save`. This is the only file it may ever write. Agreed on 1 January 2027, when losing a hat had become worse than having a file.
 - **No free elevator.** A box that carries the raccoon for ever wins every round. So from night 2 on, boxes fall apart.
 
 ## Rules
@@ -43,7 +43,7 @@ Decisions, and why:
 - **Windows only.** Windows 10 and 11, x64. No WSL, no Linux tools.
 - **Assembly only** for the program. PowerShell is allowed for build, sprite conversion and test scripts.
 - **No C runtime and no third-party libraries.** Link with `/NODEFAULTLIB`.
-- **Size target:** under 20 KB for the release `.exe`, not counting recorded sounds, and under 50 KB for those. Print both on every build. This is a goal, not a measured fact, so report the real number. Two exceptions, agreed on 30 December 2026: the icon may go about 2.5 KB over it, and so may the seven nights, by as much as they need. With four nights, prizes and a raccoon that can be stroked and carried it is 33,312 bytes. Report the real size after each milestone.
+- **Size target:** under 20 KB for the release `.exe`, not counting recorded sounds, and under 50 KB for those. Print both on every build. This is a goal, not a measured fact, so report the real number. Two exceptions, agreed on 30 December 2026: the icon may go about 2.5 KB over it, and so may the seven nights, by as much as they need. With five nights, prizes, a save file and a raccoon that can be stroked and carried it is 36,896 bytes. Report the real size after each milestone.
 - **CPU target:** under 1% while walking, near 0% while asleep.
 - **Never run as administrator.**
 - **Only listed Windows functions.** `src/allowed-imports.txt` names every function the program may use. The build fails and deletes the `.exe` if it finds another. Never list `LoadLibrary` or `GetProcAddress`, and never use the raw `syscall` instruction, because both get around the list.
@@ -56,7 +56,7 @@ Decisions, and why:
 
 ## Safety
 
-- The pet is an ordinary program with no administrator rights. It changes nothing on the PC until milestone 8, where "start with Windows" adds one entry for the current user, off by default.
+- The pet is an ordinary program with no administrator rights. It writes one small file with the progress of the game. It changes nothing else on the PC until milestone 8, where "start with Windows" adds one entry for the current user, off by default.
 - Every push builds and runs the program on a new Windows virtual machine that GitHub deletes afterwards (`.github/workflows/sandbox.yml`). It also saves screenshots of that machine's desktop.
 - `build.ps1` never starts the program unless given `-Run`. `tools/smoke.ps1` refuses to run outside GitHub unless given `-OnThisPc`.
 - Windows Sandbox is not available on Windows Home. For hands-on testing away from the real desktop, use a Windows virtual machine in VirtualBox.
@@ -89,9 +89,11 @@ raxcoon/
     game.asm           rounds, snacks, bin and timer
     nights.asm         what is different every night
     portals.asm        two holes in the desktop, for night 4
+    flood.asm          the water, for night 5
     touch.asm          clicking, stroking and carrying the raccoon
     stroll.asm         its walks from window to window
     stash.asm          the doughnuts it has won
+    save.asm           remembers the progress, in one small file
     sound.asm          makes some sounds, and plays all of them
     win64.inc          constants, structures, macros
     pet.inc            facts about the raccoon and box that several files need
@@ -160,7 +162,7 @@ This is the most common source of crashes. Follow it everywhere.
 
 ### Brain
 
-One state at a time: `FALL`, `LAND`, `IDLE`, `WALK`, `SIT`, `PLEASED`, `CHASE`, `SLEEP`, `HELD`, `HOP`, `CRAWL`, `DUCK`. Keep transitions in a data table, not scattered branches. Use a small seeded random generator so tests repeat exactly.
+One state at a time: `FALL`, `LAND`, `IDLE`, `WALK`, `SIT`, `PLEASED`, `CHASE`, `SLEEP`, `HELD`, `HOP`, `CRAWL`, `DUCK`, `SWIM`. Keep transitions in a data table, not scattered branches. Use a small seeded random generator so tests repeat exactly.
 
 ### Sprites
 
@@ -236,7 +238,7 @@ One doughnut and one box became boring after a few rounds, and when a round was 
 - **6a.** A clean ending, and three nights. Night 1: just the doughnut. Night 2: boxes get soggy. Night 3: windows have powers. A small one is a trampoline, a wide one a conveyor belt, and shaking one is an earthquake.
 - **6b.** No more trips to the icon near the clock. Click the raccoon, then its dream, to play. Stroke it, and it is pleased. Stars, hats and a stash. Night 4: two holes in the desktop.
 - **6c.** Pick the raccoon up with the mouse and put it on a window. From there it goes for a walk: along the top, over small gaps to the next window, and back. Where it cannot stand up, it crawls. Only between rounds, because a round would be too easy.
-- **6d.** Three more nights, one at a time. Night 5: a flood. Night 6: gravity turns upside down. Night 7: a time loop, with the raccoon's own earlier rounds as ghosts. The order and the ideas can change after playing the first four.
+- **6d.** Three more nights, one at a time, and a save file. Night 5: a flood, in which everything floats and the floor is never safe. Night 6: gravity turns upside down. Night 7: a time loop, with the raccoon's own earlier rounds as ghosts. The order and the ideas can change after playing the first four.
 - **6e.** Between rounds: walks of its own accord, sitting on window corners, chasing a nearby cursor, and sleeping after two minutes without input. Wakes with a stretch when the user returns.
 
 Done when: every night can be won and lost, nothing of a round is left after it, all states can be reached, and it is never stuck in one for an hour-long run except sleep.
@@ -294,3 +296,4 @@ Desktop pets are an old idea. The eSheep remake, for example, already falls to t
 - [x] 6a. A clean ending, and nights 1 to 3
 - [x] 6b. A raccoon you can click and stroke, prizes, and night 4
 - [x] 6c. A raccoon you can carry, and that goes for walks
+- [x] 6d, part one. Night 5, and a save file

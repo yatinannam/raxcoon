@@ -1,6 +1,6 @@
 # brain.asm
 
-Source: [src/brain.asm](../src/brain.asm). Uses [win64.inc](win64.md), [physics.asm](physics.md), [box.asm](box.md), [game.asm](game.md), [touch.asm](touch.md), [stroll.asm](stroll.md), [sprites.asm](sprites.md) and [sound.asm](sound.md). Called by [physics.asm](physics.md), [game.asm](game.md) and [stroll.asm](stroll.md).
+Source: [src/brain.asm](../src/brain.asm). Uses [win64.inc](win64.md), [physics.asm](physics.md), [box.asm](box.md), [game.asm](game.md), [touch.asm](touch.md), [stroll.asm](stroll.md), [flood.asm](flood.md), [sprites.asm](sprites.md) and [sound.asm](sound.md). Called by [physics.asm](physics.md), [game.asm](game.md) and [stroll.asm](stroll.md).
 
 Decides what the raccoon is doing, and plays the film for it.
 
@@ -14,6 +14,7 @@ The raccoon is always in one state. This table picks the next one, 60 times per 
 | anything | [hopping](stroll.md) | under a low ceiling | hopping |
 | anything | hopping | | crawling |
 | anything | in the air | | falling |
+| anything | [in deep water](flood.md) | | swimming |
 | falling, or in your hand | | | landing |
 | landing | | at the end of the film | still landing |
 | anything | [stroked](touch.md) | on its way somewhere, or under a low ceiling | pleased |
@@ -45,10 +46,11 @@ After [a round](game.md) it does not wait two minutes to sleep. Once it is back 
 | Hopping | One long stride, with the same "hup" |
 | Crawling | Flat on its belly, one paw after the other |
 | Ducking | The same, without the paws |
+| Swimming | A splash, and then it paddles |
 
 Each picture also says how much lower the head is than usual, so that [the doughnut](game.md) and [the hat](nights.md) stay on it, and which [sound](sound.md) it makes when it appears.
 
-The last line of a film says where to go on. Most start again from the top. Falling and sleeping go on after the sound, so that the raccoon squeaks once per fall, and does not rustle with every breath.
+The last line of a film says where to go on. Most start again from the top. Falling, sleeping and swimming go on after the sound, so that the raccoon squeaks once per fall, and does not rustle with every breath.
 
 ## startFilm
 

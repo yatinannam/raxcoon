@@ -8,7 +8,7 @@ The doughnuts it has won, in a pile next to its bed.
 
 Every doughnut in the bin counts, even in a night that was lost. The raccoon brings them home in secret. The pictures show 1, 3 and 6. After that, it eats the rest.
 
-`stashed` is the number so far. Like [the nights](nights.md), it is forgotten when you quit, because the raccoon writes nothing to your PC.
+`stashed` is the number so far. It is in [the save file](save.md), so the pile is still there the next time.
 
 ## createStash
 

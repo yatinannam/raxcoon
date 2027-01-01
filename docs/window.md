@@ -1,6 +1,6 @@
 # window.asm
 
-Source: [src/window.asm](../src/window.asm). Uses [win64.inc](win64.md), [physics.asm](physics.md), [touch.asm](touch.md) and [sprites.asm](sprites.md). Called by [main.asm](main.md), [physics.asm](physics.md), [box.asm](box.md), [game.asm](game.md), [touch.asm](touch.md), [portals.asm](portals.md), [stash.asm](stash.md) and [tray.asm](tray.md).
+Source: [src/window.asm](../src/window.asm). Uses [win64.inc](win64.md), [physics.asm](physics.md), [touch.asm](touch.md) and [sprites.asm](sprites.md). Called by [main.asm](main.md), [physics.asm](physics.md), [box.asm](box.md), [game.asm](game.md), [touch.asm](touch.md), [portals.asm](portals.md), [stash.asm](stash.md), [flood.asm](flood.md) and [tray.asm](tray.md).
 
 Our see-through windows, and the pictures in them.
 
@@ -12,7 +12,7 @@ Our see-through windows, and the pictures in them.
 
 Opening a window takes two steps. First describe a kind of window, called a class: its pointer, and which procedure answers its messages. Then open one of that kind.
 
-The window starts out hidden, with no size and no position. We use this eight times: for the raccoon, the box, the snack, the bin, the stash, the two holes, and the hidden window behind the tray icon. All but the last get a size and a picture from `createActor`.
+The window starts out hidden, with no size and no position. We use this nine times: for the raccoon, the box, the snack, the bin, the stash, the two holes, [the water](flood.md), and the hidden window behind the tray icon. All but the last two get a size and a picture from `createActor`.
 
 ## createPet
 

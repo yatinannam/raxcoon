@@ -7,7 +7,7 @@ Source: [src/sprites.asm](../src/sprites.asm). Drawings: the text files in [spri
 ## From drawing to screen
 
 1. **The drawing** is a text file, 32 letters across and 32 down. Each letter is a colour from the palette, and a dot is see-through.
-2. **The build** runs `tools/sprites.ps1`, which packs the drawing. Neighbouring pixels are often the same, so instead of every pixel it writes "this colour, so many times". The colour goes in one half of a byte and the count in the other. All 37 drawings together take 8,279 bytes. Stored as full colours, they would take 151,552.
+2. **The build** runs `tools/sprites.ps1`, which packs the drawing. Neighbouring pixels are often the same, so instead of every pixel it writes "this colour, so many times". The colour goes in one half of a byte and the count in the other. All 40 drawings together take 8,885 bytes. Stored as full colours, they would take 163,840.
 3. **The program** unpacks it with `drawSprite`, at twice its size, because 32 pixels is tiny on a modern screen.
 
 ## Change the raccoon

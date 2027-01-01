@@ -2,7 +2,7 @@
 
 Source: [src/sound.asm](../src/sound.asm). Recordings: [sounds](../sounds). Uses [win64.inc](win64.md), [box.asm](box.md) and [game.asm](game.md). Called by [main.asm](main.md), [physics.asm](physics.md), [brain.asm](brain.md), [box.asm](box.md), [game.asm](game.md), [nights.asm](nights.md) and [tray.asm](tray.md).
 
-What the raccoon sounds like. Eight sounds are recordings. Three are made by the program itself.
+What the raccoon sounds like. Eight sounds are recordings. Four are made by the program itself.
 
 ## Which sound, when
 
@@ -15,13 +15,14 @@ In the order of their numbers in `pet.inc`.
 | `SOUND_FALL` | It has been falling for a quarter of a second | `fall.wav`, a real baby raccoon |
 | `SOUND_BOX` | The box hits the ground. Also [an earthquake](nights.md#windows-with-powers) | `box.wav`, a book being closed |
 | `SOUND_LAND` | The raccoon hits the ground | Arithmetic |
-| `SOUND_HOP` | It sits down on the box, bounces off a small window, or [falls through a hole](portals.md) | `hop.wav`, a book being put down |
+| `SOUND_HOP` | It sits down on the box, bounces off a small window, [falls through a hole](portals.md), or climbs out of the water | `hop.wav`, a book being put down |
 | `SOUND_GRAB` | It gets the doughnut | `grab.wav`, steel drums |
 | `SOUND_YAY` | The last doughnut is in the bin | `yay.wav`, steel drums |
 | `SOUND_AWW` | The minute is over | `aww.wav`, plucked strings |
 | `SOUND_PLAY` | A round begins | `play.wav`, plucked strings |
+| `SOUND_SPLASH` | The raccoon or the box [meets the water](flood.md) | Arithmetic |
 
-Sounds may overlap, with two exceptions. A new tune ends the old one, because two at once are a mess. And a raccoon that has landed stops squeaking.
+Sounds may overlap, with two exceptions. A new tune ends the old one, because two at once are a mess. And a raccoon that has landed, on the floor or in the water, stops squeaking.
 
 Everything the raccoon does with its body belongs to a picture, so those sounds are in the films in [brain.asm](brain.md). The thump of the box is in [box.asm](box.md). The rest belong to the rules, in [game.asm](game.md).
 
@@ -36,10 +37,12 @@ up     = up + speed * across
 
 Make both a little smaller each time, and the tone dies away like a drum. Let the speed slide down, and it goes "doop". Mix in some noise, and it becomes a paw on a shelf. The table `swings` says how much of everything. Change a number, build, and listen.
 
+The splash is a burst of noise and three bubbles. A real bubble rings like a small bell, and the closer it gets to the surface, the higher it sounds. So these three slide up.
+
 ## makeSounds
 
 - **Inputs:** none
-- **Output:** two footsteps, a flop and a silence, in memory
+- **Output:** two footsteps, a flop, a splash and a silence, in memory
 - **Calls:** nothing
 
 Runs once, when the program starts. Each sound gets the beginning of an ordinary `.wav` file in front, because that is what Windows expects.
@@ -90,7 +93,7 @@ Start the silence, and decide when it may end.
 - **Output:** `soundOff`
 - **Calls:** `stopSound`, `playSound`
 
-Turns the sound off or on, for Sound in [the tray menu](tray.md). The program forgets this when it ends, because it writes nothing to your PC.
+Turns the sound off or on, for Sound in [the tray menu](tray.md). The program forgets this when it ends. Only your progress is in [the save file](save.md).
 
 ## Use your own sounds
 

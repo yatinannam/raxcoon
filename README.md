@@ -11,7 +11,7 @@
 
 **A raccoon moves onto your desktop. Your open windows are the level. It wants the doughnut.**
 
-Written entirely in x64 assembly. It takes 79.0 KB: 8,279 bytes of pictures, 2,022 bytes of icon, 47,584 bytes of noises, and the rest is mischief.
+Written entirely in x64 assembly. It takes 82.5 KB: 8,885 bytes of pictures, 2,022 bytes of icon, 47,584 bytes of noises, and the rest is mischief.
 
 ## Click the raccoon
 
@@ -46,13 +46,19 @@ No windows open? A cardboard box drops in. The raccoon will sit on it, because i
 
 On the third night, a small window is a trampoline and a wide one is a conveyor belt. Shake a window from side to side, and there is an earthquake. The doughnut comes loose. On the fourth, whatever goes into one hole comes out of the other, and you decide where they are. [All the powers](docs/nights.md).
 
-Nights 5 to 7 are still being dreamed up. Bring a towel.
+![The water rises. The raccoon swims, a window comes up under it, and it carries a doughnut to a floating bin while a box floats by](docs/night-5.gif)
+
+**Night 5.** Somebody left the tap on. The bin floats, the box floats, and the raccoon swims, badly. Fish it out with a window. And keep the doughnuts dry.
+
+Nights 6 and 7 are still being dreamed up. Hold on to the ceiling.
 
 ## Riches
 
-| ![Three bins with one, two and three stars](docs/prize-stars.png) | ![Four raccoons with a party hat, a rain hat, a propeller cap and a wizard hat](docs/prize-hats.png) | ![One doughnut, a pile of three, and a pile of six](docs/prize-stash.png) |
+| ![Three bins with one, two and three stars](docs/prize-stars.png) | ![Five raccoons with a party hat, a rain hat, a propeller cap, a wizard hat and a captain's cap](docs/prize-hats.png) | ![One doughnut, a pile of three, and a pile of six](docs/prize-stash.png) |
 |:---:|:---:|:---:|
 | **Stars** for being quick | **A hat** for every night you win | **A stash** next to its bed |
+
+Quit whenever you like. It remembers.
 
 ## Moods
 
@@ -75,6 +81,7 @@ These are for the raccoon.
 - **Hands off the windows.** It never moves, resizes or closes yours.
 - **No snooping.** No internet, no keyboard or mouse hooks, no reading what your windows say.
 - **No master key.** It never asks to be administrator.
+- **One tiny diary.** It writes a single file of 24 bytes: night, hat, doughnuts, stars. [Where it is, and how to burn it](docs/save.md).
 - **Out when asked.** Right-click it and choose Quit. If it ever freezes, a watchdog shows it out within about 15 seconds. Yes, the raccoon has a dog.
 - **Only toys from [the list](src/allowed-imports.txt).** If it uses any other Windows function, the build deletes it.
 
@@ -94,16 +101,16 @@ If PowerShell refuses, use `powershell -ExecutionPolicy Bypass -File .\build.ps1
 
 ## Raccoon school
 
-**Learned:** falling, standing on windows, loving boxes, stealing one doughnut, blinking, squeaking, bouncing, causing earthquakes, wearing hats, falling through holes, parkour.
+**Learned:** falling, standing on windows, loving boxes, stealing one doughnut, blinking, squeaking, bouncing, causing earthquakes, wearing hats, falling through holes, parkour, swimming, remembering.
 
-**Still to learn:** floods, gravity the other way round, meeting itself, being thrown, manners.
+**Still to learn:** gravity the other way round, meeting itself, being thrown, manners.
 
 <details>
 <summary>Rummage through the bins</summary>
 
 - [PLAN.md](PLAN.md): where this is going
 - [NOTES.md](NOTES.md): what each milestone taught, for people new to assembly
-- The code, one page per file: [main](docs/main.md), [clock](docs/clock.md), [physics](docs/physics.md), [world](docs/world.md), [brain](docs/brain.md), [box](docs/box.md), [game](docs/game.md), [nights](docs/nights.md), [portals](docs/portals.md), [touch](docs/touch.md), [stroll](docs/stroll.md), [stash](docs/stash.md), [sound](docs/sound.md), [window](docs/window.md), [sprites](docs/sprites.md), [tray](docs/tray.md), [win64](docs/win64.md)
+- The code, one page per file: [main](docs/main.md), [clock](docs/clock.md), [physics](docs/physics.md), [world](docs/world.md), [brain](docs/brain.md), [box](docs/box.md), [game](docs/game.md), [nights](docs/nights.md), [portals](docs/portals.md), [flood](docs/flood.md), [touch](docs/touch.md), [stroll](docs/stroll.md), [stash](docs/stash.md), [save](docs/save.md), [sound](docs/sound.md), [window](docs/window.md), [sprites](docs/sprites.md), [tray](docs/tray.md), [win64](docs/win64.md)
 - [docs/build.md](docs/build.md): how it is built, checked and sandboxed
 - [graphify-out/GRAPH_REPORT.md](graphify-out/GRAPH_REPORT.md): a generated map of the docs and scripts
 

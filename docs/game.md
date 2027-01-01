@@ -1,6 +1,6 @@
 # game.asm
 
-Source: [src/game.asm](../src/game.asm). Uses [win64.inc](win64.md), [physics.asm](physics.md), [box.asm](box.md), [nights.asm](nights.md), [window.asm](window.md), [sprites.asm](sprites.md), [brain.asm](brain.md), [sound.asm](sound.md), [touch.asm](touch.md), [stroll.asm](stroll.md), [portals.asm](portals.md), [stash.asm](stash.md) and [clock.asm](clock.md). Called by [main.asm](main.md), [stroll.asm](stroll.md), [tray.asm](tray.md), [touch.asm](touch.md), [portals.asm](portals.md) and [physics.asm](physics.md).
+Source: [src/game.asm](../src/game.asm). Uses [win64.inc](win64.md), [physics.asm](physics.md), [box.asm](box.md), [nights.asm](nights.md), [window.asm](window.md), [sprites.asm](sprites.md), [brain.asm](brain.md), [sound.asm](sound.md), [touch.asm](touch.md), [stroll.asm](stroll.md), [portals.asm](portals.md), [flood.asm](flood.md), [save.asm](save.md), [stash.asm](stash.md) and [clock.asm](clock.md). Called by [main.asm](main.md), [stroll.asm](stroll.md), [tray.asm](tray.md), [touch.asm](touch.md), [portals.asm](portals.md) and [physics.asm](physics.md).
 
 Trash Night: one raccoon, some snacks, one bin, 60 seconds.
 
@@ -34,6 +34,7 @@ They are all at the top of the file, and they decide whether the game is fun. Ch
 | `BORED_STEPS` | 180 | After that it ignores the box for 3 seconds, unless you pick the box up |
 | `WALK_SPEED` | 2 | 120 pixels per second |
 | `BELT_SPEED` | 4 | On top of that, on a wide window in a night when [windows have powers](nights.md#windows-with-powers) |
+| `SWIM_SPEED` | 1 | 60 pixels per second, [in the water](flood.md) |
 | `MESSAGE_STEPS` | 90 | How long the sign says something other than the seconds |
 | `NAP_SOON` | 60 | Back in its corner, it looks around for a second before it sleeps |
 | `REACH` | 40 | How close counts as touching, in pixels |
@@ -52,7 +53,7 @@ Prepares the snack and the bin when the program starts, without showing them.
 
 - **Inputs:** none
 - **Output:** none
-- **Calls:** `startNight` in [nights.asm](nights.md), `nextRandom`, `holdSign`, `placeSnack`, `showActor` in [window.asm](window.md), `ShowWindow`, `bringBox` in [box.asm](box.md), `endDream` in [touch.asm](touch.md), `hideStash` in [stash.asm](stash.md), `openPortals` in [portals.asm](portals.md), `playSound` in [sound.asm](sound.md)
+- **Calls:** `startNight` in [nights.asm](nights.md), `nextRandom`, `holdSign`, `placeSnack`, `showActor` in [window.asm](window.md), `ShowWindow`, `bringBox` in [box.asm](box.md), `endDream` in [touch.asm](touch.md), `hideStash` in [stash.asm](stash.md), `openPortals` in [portals.asm](portals.md), `openFlood` in [flood.asm](flood.md), `playSound` in [sound.asm](sound.md)
 
 Puts everything in place and starts the clock. Every round begins with a new, dry box.
 
@@ -90,9 +91,11 @@ Between rounds, [stroll.asm](stroll.md) decides where it goes.
 
 - **Inputs:** `ecx` = steps taken
 - **Output:** none
-- **Calls:** `showSeconds`, `isNear`, `overHead`, `placeSnack`, `holdSign`, `nextNight` in [nights.asm](nights.md), `foldBox` in [box.asm](box.md), `closePortals` in [portals.asm](portals.md), `startDream` in [touch.asm](touch.md), `showActor` in [window.asm](window.md), `ShowWindow`, `playSound` in [sound.asm](sound.md)
+- **Calls:** `showSeconds`, `isNear`, `overHead`, `placeSnack`, `holdSign`, `nextNight` in [nights.asm](nights.md), `foldBox` in [box.asm](box.md), `closePortals` in [portals.asm](portals.md), `floorUnder` in [flood.asm](flood.md), `saveGame` in [save.asm](save.md), `startDream` in [touch.asm](touch.md), `showActor` in [window.asm](window.md), `ShowWindow`, `playSound` in [sound.asm](sound.md)
 
-The referee. Counts down, notices who touched what, counts the snacks, and ends the round.
+The referee. Counts down, notices who touched what, counts the snacks, and ends the round. Then it has [the result written down](save.md).
+
+A raccoon that swims needs all four paws. So it cannot take a snack, and loses the one it has. Look for `YOUR TURN` in the file to make the flood a little kinder.
 
 The stars are not text. They are a drawing that is [painted on top](window.md#paintactor) of the bin, the same way as the hat on the raccoon.
 

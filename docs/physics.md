@@ -1,6 +1,6 @@
 # physics.asm
 
-Source: [src/physics.asm](../src/physics.asm). Uses [win64.inc](win64.md), [clock.asm](clock.md), [world.asm](world.md), [box.asm](box.md), [brain.asm](brain.md), [game.asm](game.md), [nights.asm](nights.md), [portals.asm](portals.md), [touch.asm](touch.md), [stroll.asm](stroll.md), [stash.asm](stash.md) and [window.asm](window.md). Called by [main.asm](main.md) and [stroll.asm](stroll.md).
+Source: [src/physics.asm](../src/physics.asm). Uses [win64.inc](win64.md), [clock.asm](clock.md), [world.asm](world.md), [box.asm](box.md), [brain.asm](brain.md), [game.asm](game.md), [nights.asm](nights.md), [portals.asm](portals.md), [flood.asm](flood.md), [touch.asm](touch.md), [stroll.asm](stroll.md), [stash.asm](stash.md) and [window.asm](window.md). Called by [main.asm](main.md) and [stroll.asm](stroll.md).
 
 Gravity, landing, and riding on windows.
 
@@ -16,16 +16,16 @@ To get whole pixels back, shift right by 16 bits.
 
 ## physicsStep
 
-- **Inputs:** `rcx` = an actor, plus `floorY` and the list of windows
+- **Inputs:** `rcx` = an actor, plus the floor and the list of windows
 - **Output:** the actor
-- **Calls:** `findSurface` in [world.asm](world.md)
+- **Calls:** `floorUnder` in [flood.asm](flood.md), `findSurface` in [world.asm](world.md)
 
 One step of falling, a 60th of a second:
 
 1. Add gravity to the speed.
 2. Add the speed to the height.
 3. Did the feet pass the edge of a window on the way? Then stand on it.
-4. If not, are they at or below the floor? Then stand on that.
+4. If not, are they at or below the floor? Then stand on that. In [the fifth night](flood.md), it may be water.
 
 It never touches the screen, so [the self-test](build.md) can check it with made-up windows.
 
@@ -40,6 +40,7 @@ Moves the actor along with the window. It falls off if the window:
 - is gone, or has no room left above it
 - moved more than 100 pixels in one step
 - is no longer under its feet, because one of them moved, or [the raccoon walked](game.md) off the edge
+- is so far under water that the actor floats
 
 If only one side of the window moved, the window was resized, and the actor stays where it is.
 
@@ -91,9 +92,17 @@ Called when Windows says that a setting or the screen changed. The taskbar may h
 
 - **Inputs:** `rcx` = an actor, `edx` = steps to take, `r8d` = 1 if the list of windows is fresh
 - **Output:** the actor
-- **Calls:** `findEntry`, `lookAt` and `isCovered` in [world.asm](world.md), `followSurface`, `physicsStep`, `bounce` in [nights.asm](nights.md)
+- **Calls:** `findEntry`, `lookAt` and `isCovered` in [world.asm](world.md), `followSurface`, `physicsStep`, `floorUnder` in [flood.asm](flood.md), `climbOut`, `bounce` in [nights.asm](nights.md)
 
-Lets one actor ride or fall. If the raccoon lands, `bounce` may send it straight up again. Its window follows later, when `updateWorld` calls `showActor`.
+Lets one actor ride, fall or float. If the raccoon lands, `bounce` may send it straight up again. Its window follows later, when `updateWorld` calls `showActor`.
+
+## climbOut
+
+- **Inputs:** the raccoon, in the water
+- **Output:** the raccoon, just above a window, if there is an edge between its head and its feet
+- **Calls:** `findSurface` in [world.asm](world.md), `playSound` in [sound.asm](sound.md)
+
+This is how you fish it out: pull a window up through it. The box does not count, because `hopOnBox` takes care of that.
 
 ## movePet
 
@@ -107,13 +116,13 @@ Moves the raccoon to the side and down, in turns. After a hiccup there are sever
 
 - **Inputs:** none
 - **Output:** none
-- **Calls:** `stepsDue`, `scanWindows`, `tidyBox`, `feelWindows`, `changeBox`, `carryBox`, `dropBox`, `walkPet`, `updateActor`, `hopOnBox`, `updatePortals`, `think`, `updateGame`, `updateTouch`, `keepAwake`, `showActor`, `wakeAfter`
+- **Calls:** `stepsDue`, `scanWindows`, `tidyBox`, `feelWindows`, `updateFlood`, `changeBox`, `carryBox`, `dropBox`, `walkPet`, `updateActor`, `hopOnBox`, `updatePortals`, `think`, `updateGame`, `updateTouch`, `keepAwake`, `showActor`, `wakeAfter`
 
 Brings everything up to date, then decides when to wake up again. The less there is to do, the less it does:
 
 | What is going on | Looks for windows | Wakes up |
 |---|---|---|
-| Something is falling, or you hold the box | Every step | Every step |
+| Something is falling, the raccoon swims, or you hold the box | Every step | Every step |
 | Something stands on a window | 10 times per second | Every step, to check that one window |
 | Everything is still on the floor | Once per second | Once per second, or when it is time to blink |
 

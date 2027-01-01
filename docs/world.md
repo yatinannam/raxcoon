@@ -19,7 +19,7 @@ What ends up where:
 | Hidden, minimised, or on another virtual desktop | No | No |
 | Click-through overlay | No | No |
 | Our own cardboard box | Yes | Yes |
-| The raccoon, the snack, the bin, the stash and the holes | No | No |
+| The raccoon, the snack, the bin, the stash, the holes and [the water](flood.md) | No | No |
 
 Windows that cannot be stood on still matter, because they can hide an edge that could.
 

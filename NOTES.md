@@ -620,3 +620,63 @@ A question with a screenshot: three windows next to each other, like steps. Can 
 ### Your turn
 
 Look for `YOUR TURN` in `src/stroll.asm`. Let it change its mind now and then, and go back the way it came.
+
+## Milestone 6d, part one: a flood, and a raccoon that remembers
+
+Code: [src/flood.asm](src/flood.asm), [src/save.asm](src/save.asm), `climbOut` in [src/physics.asm](src/physics.asm), and `nextNight` in [src/nights.asm](src/nights.asm). Pages: [flood](docs/flood.md), [save](docs/save.md), [nights](docs/nights.md).
+
+### Why
+
+The floor was the one place where nothing could go wrong. In the fifth night, it is the one place you do not want to be. And by now there are hats, stars and doughnuts to lose, so losing all of them with every restart was no longer funny.
+
+### What is new
+
+**Change the floor, and not the rules.** At first this looked like a lot of work: teach gravity, the box, the bin and the raccoon about water. But all of them already ask one question, which is where the floor is. Now `floorUnder` answers it, and the answer is the place where that thing would float. Falling into the water, going up with it, and standing on the ground again when it is gone are all the same few lines as before.
+
+**Paint once, show many times.** The water covers up to half the screen and moves 60 times per second. We never paint it again. `UpdateLayeredWindow` takes a picture, and also the place in the picture where it should begin. Move that place by two pixels, and the waves roll. The whole flood costs about 1% of one processor core.
+
+**Counting without a jump.** Three stars for a quick win, two for a slower one, one for the rest. The old code compared and then chose between three addresses. Now it starts with 3 and takes stars away:
+
+```
+mov     ecx, 3
+cmp     stepsLeft, THREE_STARS
+sbb     ecx, 0
+```
+
+`cmp` leaves a 1 in the carry flag if the first number is smaller. `sbb` subtracts its second number, and the carry flag with it. So that is one star less, or none.
+
+**One comparison for two mistakes.** A night from the file must be at least 0 and less than 5. `cmp` and `jae` check both at once, because `jae` never sees a minus sign. To it, -1 is more than four billion. With `jge`, which does see it, a broken file with night -1 would have been let in, and the program would have read whatever lies in front of the table.
+
+**Files.** Opening a file gives you a handle, which is a number that stands for it. You read or write with that number, and then you close it. A program that forgets to close things works well on the first day.
+
+### Bugs
+
+**A guard that did its job.** The new code frees the picture of the water when the flood is over. The build refused to link, and deleted the program: "It uses functions that are not allowed: DeleteObject, DeleteDC". Nobody had written down a reason for them yet. Now there are seven more lines in `src/allowed-imports.txt`, each with its reason. That is why the list exists. A program that can write files should have to ask.
+
+**The same name twice.** `SAVED` was the layout of the file, and `saved` was the place for it in memory. The assembler does not care about capitals. We had learned that in the last milestone, too.
+
+**When the robot is wrong.** The first runs on the virtual machines failed, and the game was right every time:
+
+- The robot saw a swimming raccoon and heard no splash. But the raccoon was only wading. Our drawings all share the same head, so from the chin up, standing in water and swimming look the same.
+- It delivered a doughnut, and the sign did not count it. In truth, the raccoon had hopped onto a soggy box on the way, the box had fallen apart, and the doughnut was wet. The list of sounds gave it away: a rustle, and then a splash.
+- It delivered the fifth doughnut, and the sign did not say YAY. The raccoon had fallen in and climbed out again within a tenth of a second, and when the robot looked, it was dry. That happened in only one run out of about twenty. Now the robot listens for the splash.
+- It gave the raccoon a locked save file, and the raccoon read it. But it was not locked. In PowerShell, `-eq` between two lists does not ask whether they are equal. It looks for the second one inside the first, and finds nothing.
+
+**A suspect with an alibi.** The robot dropped the raccoon into the water three times as often with the release build as with the debug build. Both are made from the same code, so this smelled of a serious bug. We let 24 machines write down every trip. The build made no difference at all. What mattered was the side of the bin: on the right, the soggy box floated just in front of it, at the height of the raccoon's feet, and of course it stepped onto it. The release machines had probably drawn the right side more often. Two things that happen together need not have anything to do with each other. Now the robot comes down to the bin from above.
+
+It is tempting to make a check less strict until it passes. We looked for what had happened first, each time. Only then is it safe to say who is wrong.
+
+**Do the checks check?** We broke the program in 76 ways. Seven were meant for the robot, which caught them all. Of the other 69, the self-test missed 12. Two of these it cannot see, and the robot can. The other ten were gaps, such as a file with a negative night. They are closed, and all 76 are caught now.
+
+### The price
+
+| | Before | Now |
+|---|---|---|
+| The whole program | 80,896 bytes | 84,480 bytes |
+| Without the recordings | 33,312 bytes | 36,896 bytes |
+
+3.5 KB, for a night, a hat and a memory.
+
+### Your turn
+
+Look for `YOUR TURN` in `src/game.asm`. Let every doughnut pull the plug a little.
