@@ -664,6 +664,8 @@ sbb     ecx, 0
 
 **A suspect with an alibi.** The robot dropped the raccoon into the water three times as often with the release build as with the debug build. Both are made from the same code, so this smelled of a serious bug. We let 24 machines write down every trip. The build made no difference at all. What mattered was the side of the bin: on the right, the soggy box floated just in front of it, at the height of the raccoon's feet, and of course it stepped onto it. The release machines had probably drawn the right side more often. Two things that happen together need not have anything to do with each other. Now the robot comes down to the bin from above.
 
+**Two old checks with bad luck.** They had passed in every run since the last milestone, and then failed on the same evening. One looked at a new box, to see that it was dry, and the raccoon stood in front of a corner of it. The other measured how far a doughnut falls in an earthquake, and the raccoon caught it in mid-air. A check that looks at a living thing has to allow for it being alive. Then we broke the box and the quake on purpose, to be sure that both checks can still fail.
+
 It is tempting to make a check less strict until it passes. We looked for what had happened first, each time. Only then is it safe to say who is wrong.
 
 **Do the checks check?** We broke the program in 76 ways. Seven were meant for the robot, which caught them all. Of the other 69, the self-test missed 12. Two of these it cannot see, and the robot can. The other ten were gaps, such as a file with a negative night. They are closed, and all 76 are caught now.

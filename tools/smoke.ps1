@@ -630,20 +630,27 @@ function Get-Drawings($Hat, [switch]$Afloat) {
 
 # Does this window of ours look like this drawing, either way round? Only where the
 # drawing has a colour.
-function Test-Look($Window, $Name) {
+# With -BehindPet, whatever the raccoon covers does not count.
+function Test-Look($Window, $Name, [switch]$BehindPet) {
     if (-not [Native]::IsWindowVisible($Window)) { return $false }
     $rect = Get-RectOf $Window
+    $pet = Get-PetRect
     $image = New-Object System.Drawing.Bitmap 64, 64
     [System.Drawing.Graphics]::FromImage($image).CopyFromScreen($rect.Left, $rect.Top, 0, 0, $image.Size)
     $rows = @(Get-ExpectedLook $Name)
     foreach ($mirror in 0, 31) {
         $same = $true
+        $seen = 0
         for ($y = 0; $y -lt 32 -and $same; $y++) {
             for ($x = 0; $x -lt 32; $x++) {
-                if ($rows[$y][$x] -ne 'ffffffff' -and $image.GetPixel(($x -bxor $mirror) * 2, $y * 2).Name -ne $rows[$y][$x]) { $same = $false; break }
+                if ($rows[$y][$x] -eq 'ffffffff') { continue }
+                $atX = ($x -bxor $mirror) * 2; $atY = $y * 2
+                if ($BehindPet -and $rect.Left + $atX -ge $pet.Left -and $rect.Left + $atX -lt $pet.Right -and $rect.Top + $atY -ge $pet.Top) { continue }
+                $seen++
+                if ($image.GetPixel($atX, $atY).Name -ne $rows[$y][$x]) { $same = $false; break }
             }
         }
-        if ($same) { return $true }
+        if ($same -and $seen -ge 50) { return $true }
     }
     $false
 }
@@ -1435,7 +1442,8 @@ function Test-Nights($Path) {
         $new = [Math]::Round($clock.Elapsed.TotalSeconds - $gone, 1)
         Assert ($new -ge 4 -and $new -le 6.5) "The new box came after $new seconds, expected 5."
         Wait-ForBox                                     # it starts out above the screen
-        Assert (Test-Look (Get-Box) 'box') 'The new box is as soggy as the old one.'
+        # The raccoon walks up to it at once, and then stands in front of it.
+        Wait-Until { Test-Look (Get-Box) 'box' -BehindPet } 1 'The new box is as soggy as the old one.'
         Write-Host "Soggy   the box looks wet after $first seconds, very wet after $second, is gone after $gone, and a dry one comes $new seconds later"
 
         Get-Doughnut
@@ -1471,6 +1479,7 @@ function Test-Nights($Path) {
         $highest = $floor
         $lower = 0
         $hops = @(Get-Heard $Path | Where-Object { $_.Name -eq 'hop' }).Count
+        $began = Get-Now
         $clock.Restart()
         while ($clock.Elapsed.TotalSeconds -lt 4.3) {
             if ($clock.Elapsed.TotalSeconds -lt 0.8) { $lower = (Get-RectOf (Get-Snack)).Top - $snack.Top }
@@ -1486,7 +1495,11 @@ function Test-Nights($Path) {
         if ($Screenshot -and $picture) { $picture.Save(($Screenshot -replace '\.png$', '-bounce.png')) }
         Assert ($hops -ge 3 -and $top - $highest -ge 330 -and $top - $highest -le 400) "On a small window it bounced $hops times, up to $($top - $highest) pixels high, expected about 390."
         Write-Host "Bounces on a small window, $hops times in 4 seconds, up to $($top - $highest) pixels high"
-        Assert ($lower -ge 100) "The quake should have loosened the doughnut, but it hangs $lower pixels lower."
+        # Now and then the raccoon catches it on the way down. Then it is in its paws,
+        # and its height says nothing about the quake.
+        $caught = @(Get-Heard $Path | Where-Object { $_.Name -eq 'grab' -and [Math]::Abs($_.Time - $began) -lt 0.8 }).Count -gt 0
+        Assert ($caught -or $lower -ge 100) "The quake should have loosened the doughnut, but it hangs $lower pixels lower."
+        Write-Host "Loosens the doughnut, which $(if ($caught) { 'the raccoon catches in mid-air' } else { "comes down by $lower pixels" })"
 
         # Now a wide one. Hold the raccoon above it until the box gives up.
         $form.SetBounds(0, 100, 300, 200)

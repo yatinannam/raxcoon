@@ -11,7 +11,7 @@
 
 **A raccoon moves onto your desktop. Your open windows are the level. It wants the doughnut.**
 
-Written entirely in x64 assembly. It takes 82.5 KB: 8,885 bytes of pictures, 2,022 bytes of icon, 47,584 bytes of noises, and the rest is mischief.
+Written entirely in x64 assembly. It takes 82.5 KB: 8,885 bytes of pictures, 1,947 bytes of icon, 47,584 bytes of noises, and the rest is mischief.
 
 ## Click the raccoon
 

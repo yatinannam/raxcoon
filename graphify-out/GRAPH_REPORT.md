@@ -1,17 +1,17 @@
 # Graph Report - raxcoon  (2027-01-01)
 
 ## Corpus Check
-- 29 files · ~52,002 words
+- 29 files · ~52,247 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 24 file(s) not represented in the graph (top: .asm 20, (none) 2, .manifest 1)
 
 ## Summary
-- 448 nodes · 961 edges · 41 communities (40 shown, 1 thin omitted)
+- 448 nodes · 963 edges · 41 communities (40 shown, 1 thin omitted)
 - Extraction: 100% EXTRACTED · 0% INFERRED · 0% AMBIGUOUS
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `35cf9763`
+- Built from commit: `d4a31907`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -61,14 +61,14 @@
 ## God Nodes (most connected - your core abstractions)
 1. `Assert()` - 32 edges
 2. `Test-Flood()` - 32 edges
-3. `Get-PetRect()` - 29 edges
+3. `Get-PetRect()` - 30 edges
 4. `Wait-Until()` - 27 edges
 5. `Wait-Briefly()` - 26 edges
 6. `Test-Win()` - 21 edges
-7. `Test-Portals()` - 21 edges
-8. `Get-RectOf()` - 20 edges
-9. `Get-Floor()` - 20 edges
-10. `Test-Nights()` - 20 edges
+7. `Test-Nights()` - 21 edges
+8. `Test-Portals()` - 21 edges
+9. `Get-RectOf()` - 20 edges
+10. `Get-Floor()` - 20 edges
 
 ## Surprising Connections (you probably didn't know these)
 - None detected - all connections are within the same source files.
@@ -255,6 +255,6 @@ _Questions this graph is uniquely positioned to answer:_
 - **Should `build-and-run` be split into smaller, more focused modules?**
   _Cohesion score 0.0625 - nodes in this community are weakly interconnected._
 - **Should `smoke.ps1` be split into smaller, more focused modules?**
-  _Cohesion score 0.1410493827160494 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.14166666666666666 - nodes in this community are weakly interconnected._
 - **Should `box.asm` be split into smaller, more focused modules?**
   _Cohesion score 0.14285714285714285 - nodes in this community are weakly interconnected._
